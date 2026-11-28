@@ -58,6 +58,10 @@ outputs = { fleetkit, xgcs, ... }: {
   repository (sops files and their registry) is one `lib.secrets.mkData` call;
   the `secrets` command renders, checks, scans and re-keys it. See
   `docs/registry.md` and `docs/secrets.md`.
+- `tools/wsl/`: NixOS-WSL from any repository's flake. `install.ps1` (Windows:
+  WSL 2, the latest NixOS-WSL on a small sparse disk), `packages.wsl-bootstrap`
+  (in the instance: clone, wrap, switch) and `nixosModules.wsl` (flakes,
+  aggressive GC). See `tools/wsl/README.md`.
 - `tools/gates.sh` parse, eval, lint and provider fidelity. Checks that need
   real data (negative cases, parity) run in the estate repo.
 

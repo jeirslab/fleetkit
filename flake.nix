@@ -200,6 +200,9 @@
         # ADR-0009, ADR-0017: sops-nix plus the SSH host key as the identity a
         # host decrypts with.
         secrets = import ./nixos/secrets.nix sops-nix;
+        # tools/wsl: a NixOS-WSL instance's defaults (flakes, aggressive GC);
+        # the host brings NixOS-WSL itself.
+        wsl = ./nixos/wsl.nix;
         # addons/README.md: NixOS-module add-ons under fleetkit.addons.<name>,
         # all off until switched on. `addons` imports every one.
         addons = ./addons/nix;
@@ -258,6 +261,22 @@
           in
           rec {
             inherit ansible;
+            # tools/wsl: points a fresh NixOS-WSL instance at a configuration
+            # from any git repository's flake (tools/wsl/README.md). nix and
+            # nixos-rebuild are the instance's own.
+            wsl-bootstrap = pkgs.writeShellApplication {
+              name = "wsl-bootstrap";
+              runtimeInputs = with pkgs; [
+                git
+                openssh
+                coreutils
+                gnugrep
+                gnused
+                findutils
+                jq
+              ];
+              text = builtins.readFile ./tools/wsl/bootstrap.sh;
+            };
             fleetkit = py.buildPythonApplication {
               pname = "fleetkit";
               version = "0.1.0";
