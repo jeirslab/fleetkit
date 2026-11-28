@@ -193,6 +193,17 @@ ref="${ref:-$default_branch}"
 remote ls-remote --exit-code "$repo" "$ref" >/dev/null || die "$repo has no ref $ref"
 log "repository $repo at $ref"
 
+# A re-run without --dir/--user reuses the checkout of the last run, when it is
+# of the same repository.
+if [ -z "$dir" ] && [ -z "$user" ] && [ -r /etc/nixos/wsl-bootstrap.env ]; then
+  prev_dir="$(sed -n 's/^dir=//p' /etc/nixos/wsl-bootstrap.env)"
+  if [ -n "$prev_dir" ] && [ -d "$prev_dir/.git" ] \
+    && [ "$(git -c safe.directory="$prev_dir" -C "$prev_dir" remote get-url origin 2>/dev/null)" = "$repo" ]; then
+    dir="$prev_dir"
+    log "reusing $dir"
+  fi
+fi
+
 # Until the user is known (it may come from the configuration), clone to a
 # staging directory and move the checkout home afterwards.
 if [ -n "$dir" ]; then
@@ -284,7 +295,9 @@ if [ -n "$user_forced" ]; then
 "
 fi
 if [ -n "$cred_helper" ]; then
-  local_lines+="  # git asks this helper (e.g. Windows' Git Credential Manager) for credentials.
+  local_lines+="  # Windows programs run from Linux (the helper is a .exe); NixOS-WSL leaves it off.
+  wsl.interop.register = lib.mkDefault true;
+  # git asks this helper (e.g. Windows' Git Credential Manager) for credentials.
   programs.git.config.credential.helper = toString (pkgs.writeShellScript \"wsl-credential-helper\" ''
     exec $(nix_str "$cred_helper") \"\$@\"
   '');
@@ -384,6 +397,13 @@ fi
 if ! nixos-rebuild switch --flake "/etc/nixos#$sys_host"; then
   log "switch failed; making it the boot generation instead (applies on the next start)"
   nixos-rebuild boot --flake "/etc/nixos#$sys_host"
+fi
+
+# Lock the checkout again with the nix of the system just built: Nix versions can
+# hash the same git tree differently (submodules), and later rebuilds use that one.
+if [ -x /run/current-system/sw/bin/nix ]; then
+  /run/current-system/sw/bin/nix flake update target --flake /etc/nixos >/dev/null 2>&1 \
+    || log "warning: could not re-lock /etc/nixos with the new nix (wsl-rebuild does it)"
 fi
 
 mkdir -p "$home"
