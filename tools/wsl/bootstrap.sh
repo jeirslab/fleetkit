@@ -31,6 +31,9 @@ usage: wsl-bootstrap --repo URL [options]
   --credential-helper PATH
                      a git credential helper for the instance's git from now
                      on, e.g. Windows' Git Credential Manager under /mnt/c
+  --https            reach the repo's host over https even where the flake says
+                     ssh (git+ssh://git@host/..., git@host:... inputs), now
+                     and in later rebuilds (git's url.<https>.insteadOf)
   --fleetkit REF     flake ref of fleetkit (default: github:jeirslab/fleetkit/unstable)
   --nixpkgs REF      nixpkgs with --module (default: github:NixOS/nixpkgs/nixos-unstable)
   --nixos-wsl REF    NixOS-WSL with --module (default: github:nix-community/NixOS-WSL/main)
@@ -62,6 +65,7 @@ module=""
 hostname_=""
 dir=""
 cred_helper=""
+https=0
 fleetkit="github:jeirslab/fleetkit/unstable"
 nixpkgs="github:NixOS/nixpkgs/nixos-unstable"
 nixos_wsl="github:nix-community/NixOS-WSL/main"
@@ -80,6 +84,7 @@ while [ $# -gt 0 ]; do
     --fleetkit) fleetkit="${2:?}"; shift 2 ;;
     --nixpkgs) nixpkgs="${2:?}"; shift 2 ;;
     --nixos-wsl) nixos_wsl="${2:?}"; shift 2 ;;
+    --https) https=1; shift ;;
     --no-switch) switch=0; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -119,19 +124,34 @@ case "$repo" in
   *) is_ssh=0 ;;
 esac
 
-git_args=()
+[ "$https" -eq 0 ] || [ -n "$repo_host" ] || die "--https needs a URL with a host"
+[ "$https" -eq 0 ] || is_ssh=0
+
+# Git configuration for every git this run starts, the ones nix runs to fetch
+# the flake's git inputs included (GIT_CONFIG_COUNT: nothing is written).
+git_cfg=()
 if [ -n "${FLEETKIT_GIT_TOKEN:-}" ]; then
   export FLEETKIT_GIT_USER="${FLEETKIT_GIT_USER:-oauth2}"
   # The token stays in the environment: never in a URL, argv or .git/config.
   # shellcheck disable=SC2016
-  git_args+=(-c credential.helper= -c 'credential.helper=!f() { test "$1" = get || exit 0; echo "username=$FLEETKIT_GIT_USER"; echo "password=$FLEETKIT_GIT_TOKEN"; }; f')
+  git_cfg+=(credential.helper "" credential.helper '!f() { test "$1" = get || exit 0; echo "username=$FLEETKIT_GIT_USER"; echo "password=$FLEETKIT_GIT_TOKEN"; }; f')
   if [ -n "$repo_host" ]; then
     NIX_CONFIG="$NIX_CONFIG
 access-tokens = $repo_host=$FLEETKIT_GIT_TOKEN"
   fi
 elif [ -n "$cred_helper" ]; then
-  git_args+=(-c credential.helper= -c "credential.helper=\"$cred_helper\"")
+  git_cfg+=(credential.helper "" credential.helper "\"$cred_helper\"")
 fi
+if [ "$https" -eq 1 ]; then
+  # The flake's ssh inputs on the same host (git+ssh://git@host/..., git@host:...) over https.
+  git_cfg+=("url.https://$repo_host/.insteadOf" "ssh://git@$repo_host/" "url.https://$repo_host/.insteadOf" "git@$repo_host:")
+fi
+n=0
+for ((i = 0; i < ${#git_cfg[@]}; i += 2)); do
+  export "GIT_CONFIG_KEY_$n=${git_cfg[i]}" "GIT_CONFIG_VALUE_$n=${git_cfg[i + 1]}"
+  n=$((n + 1))
+done
+export GIT_CONFIG_COUNT="$n"
 
 if [ "$is_ssh" -eq 1 ]; then
   # Root's own key, for the clone only; the user's SSH setup is the
@@ -146,7 +166,7 @@ if [ "$is_ssh" -eq 1 ]; then
   export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
 fi
 
-remote() { git "${git_args[@]}" "$@"; }
+remote() { git "$@"; }
 
 # Reachable? For SSH, ask for the key to be added (a deploy key or an
 # account's key, on whichever forge) and try again.
@@ -193,6 +213,14 @@ fi
 
 # --- which configuration ------------------------------------------------------
 
+# Nix (libgit2) refuses a checkout root does not own, except one owned by SUDO_UID: a
+# re-run against the user's own checkout reads it as `sudo` would.
+own_checkout() {
+  local uid
+  uid="$(stat -c %u "$1")"
+  if [ "$uid" != 0 ]; then export SUDO_UID="$uid"; else unset SUDO_UID; fi
+}
+own_checkout "$work"
 target="git+file://$work"
 attr_names() {
   nix eval --json "$target#$1" --apply builtins.attrNames 2>/dev/null | jq -r '.[]' || true
@@ -205,19 +233,19 @@ if [ -n "$module" ]; then
   user="${user:-nixos}"
   log "building nixosModules.$module on NixOS-WSL as $sys_host"
 else
-  # nixosConfigurations that are NixOS-WSL systems.
-  # shellcheck disable=SC2016
-  pick='cs: builtins.filter (n: (builtins.tryEval (cs.${n}.config.wsl.enable or false)).value == true) (builtins.attrNames cs)'
-  mapfile -t wsl_hosts < <(nix eval --json "$target#nixosConfigurations" --apply "$pick" | jq -r '.[]')
   if [ -z "$host" ]; then
+    # nixosConfigurations that are NixOS-WSL systems (evaluates every system a little).
+    # shellcheck disable=SC2016
+    pick='cs: builtins.filter (n: (builtins.tryEval (cs.${n}.config.wsl.enable or false)).value == true) (builtins.attrNames cs)'
+    mapfile -t wsl_hosts < <(nix eval --json "$target#nixosConfigurations" --apply "$pick" | jq -r '.[]')
     case "${#wsl_hosts[@]}" in
       1) host="${wsl_hosts[0]}" ;;
       0) die "$repo has no NixOS-WSL nixosConfigurations (wsl.enable); pass --module ATTR to build a module on NixOS-WSL (modules: $(attr_names nixosModules | tr '\n' ' '))" ;;
       *) die "several NixOS-WSL hosts in $repo, pass --host: ${wsl_hosts[*]}" ;;
     esac
   else
-    printf '%s\n' "${wsl_hosts[@]}" | grep -qxF "$host" \
-      || die "nixosConfigurations.$host is not a NixOS-WSL system (WSL hosts: ${wsl_hosts[*]:-none})"
+    [ "$(nix eval --json "$target#nixosConfigurations" --apply "cs: cs.\"$host\".config.wsl.enable or false")" = true ] \
+      || die "nixosConfigurations.$host is missing or not a NixOS-WSL system (wsl.enable)"
   fi
   sys_host="$(nix eval --raw "$target#nixosConfigurations.$host.config.networking.hostName")"
   sys_host="${sys_host:-$host}"
@@ -237,6 +265,7 @@ if [ "$work" != "$dir" ]; then
   mv "$work" "$dir"
   rmdir "$(dirname "$work")" 2>/dev/null || true
 fi
+own_checkout "$dir"
 target="git+file://$dir"
 
 # --- /etc/nixos ---------------------------------------------------------------
@@ -259,6 +288,11 @@ if [ -n "$cred_helper" ]; then
   programs.git.config.credential.helper = toString (pkgs.writeShellScript \"wsl-credential-helper\" ''
     exec $(nix_str "$cred_helper") \"\$@\"
   '');
+"
+fi
+if [ "$https" -eq 1 ]; then
+  local_lines+="  # The flake's ssh inputs on $repo_host over https (wsl-bootstrap --https).
+  programs.git.config.url.$(nix_str "https://$repo_host/").insteadOf = [ $(nix_str "ssh://git@$repo_host/") $(nix_str "git@$repo_host:") ];
 "
 fi
 

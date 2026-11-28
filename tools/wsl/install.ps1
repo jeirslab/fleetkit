@@ -73,6 +73,16 @@ function Get-WslVersion {
   $null
 }
 
+# git credential <action>, fed from a file: piping from Windows PowerShell prepends a BOM
+# (when $OutputEncoding is UTF-8) and git then reads no "protocol" line.
+function Invoke-GitCredential([string]$Git, [string]$Action, [string]$Text) {
+  $f = New-TemporaryFile
+  try {
+    [IO.File]::WriteAllText($f, ($Text -replace "`r", ''), (New-Object Text.UTF8Encoding $false))
+    & cmd.exe /d /c "`"$Git`" -c credential.helper=manager credential $Action < `"$f`""
+  } finally { Remove-Item $f -Force }
+}
+
 # sh single-quoting, so no double quote reaches wsl.exe's command line.
 function ConvertTo-ShArg([string]$s) { "'" + ($s -replace "'", "'\''") + "'" }
 
@@ -208,14 +218,14 @@ if ($isHttps) {
     Write-Step "asking Git Credential Manager for $($u.Host) (it signs you in if it has nothing yet)"
     $req = "protocol=$($u.Scheme)`nhost=$($u.Host)`npath=$($u.AbsolutePath.TrimStart('/'))`n`n"
     $env:GIT_TERMINAL_PROMPT = '1'
-    $cred = $req | & $git.Source -c credential.helper=manager credential fill
+    $cred = Invoke-GitCredential $git.Source fill $req
     $pw = $cred | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
     if (-not $pw) { throw "no credential for $($u.Host)" }
     $env:FLEETKIT_GIT_TOKEN = $pw.Substring(9)
     $un = $cred | Where-Object { $_ -like 'username=*' } | Select-Object -First 1
     if ($un -and -not $env:FLEETKIT_GIT_USER) { $env:FLEETKIT_GIT_USER = $un.Substring(9) }
     # Remember it (GCM stores it once it is used successfully).
-    ($req.TrimEnd() + "`n" + ($cred -join "`n") + "`n`n") | & $git.Source -c credential.helper=manager credential approve
+    Invoke-GitCredential $git.Source approve (($cred -join "`n") + "`n`n") | Out-Null
   }
 }
 
@@ -229,6 +239,9 @@ if ($Ref) { $bootArgs += '--ref', $Ref }
 if ($Config) { $bootArgs += '--host', $Config }
 if ($Module) { $bootArgs += '--module', $Module }
 if ($gcmWsl) { $bootArgs += '--credential-helper', $gcmWsl }
+# An https repository's ssh flake inputs on the same forge go over https too, with the same
+# credential (no SSH key needed in the instance).
+if ($isHttps) { $bootArgs += '--https' }
 $cmd = "nix --extra-experimental-features 'nix-command flakes' run " + (ConvertTo-ShArg "$Fleetkit#wsl-bootstrap") + ' -- ' +
   (($bootArgs | ForEach-Object { ConvertTo-ShArg $_ }) -join ' ')
 

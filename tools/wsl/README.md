@@ -37,6 +37,10 @@ otherwise it answers silently), and
 - hands that token to the bootstrap for the first clone and build, through
   `WSLENV` (never a command line or `.git/config`); nix gets it as an
   `access-tokens` entry for that host, so private flake inputs there resolve too;
+- passes `--https`: the flake's own `git+ssh://git@<host>/...` inputs on that
+  forge are fetched over HTTPS with the same credential (git's
+  `url.<https>.insteadOf`, kept for later rebuilds), so the instance needs no
+  SSH key for private inputs;
 - sets the instance's `credential.helper` to the Windows GCM
   (`/mnt/c/.../git-credential-manager.exe`), so git inside and outside WSL share
   one credential store from then on.
