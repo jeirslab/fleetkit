@@ -103,7 +103,13 @@ wsl-rebuild          # nix flake update target + nixos-rebuild switch
 wsl-rebuild boot     # or any nixos-rebuild verb
 ```
 
-Re-run `wsl-bootstrap` to point the instance at another repository, ref or host.
+Re-run `wsl-bootstrap` to point the instance at another repository, ref or host;
+without `--user`/`--dir` it reuses the last run's checkout.
+
+`/etc/nixos` is root's: evaluate it with `sudo` (as `wsl-rebuild` does). For a
+repository with submodules, Nix as root and as the user can hash the same commit
+differently and refuse the other's lock ("NAR hash mismatch in input target");
+`wsl-rebuild` re-locks first, so rebuilds are unaffected.
 
 ## Disk
 
