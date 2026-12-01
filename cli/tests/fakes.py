@@ -93,6 +93,7 @@ class World:
         self.unprotected = []  # urns given to `pulumi state unprotect`
         self.protected = []    # urns given to `pulumi state protect`
         self.deleted = []      # urns given to `pulumi state delete`
+        self.imported = []     # files given to `pulumi stack import --file`
         self.protect_fails = set()  # urns `pulumi state protect` fails for
         self.pending = []      # the state's pending_operations: [{type, resource: {urn}}]
         self.destroyed = []    # keys whose real resource an up destroyed
@@ -139,8 +140,13 @@ class FakeStack:
 
     def _run_pulumi_cmd_sync(self, args, *a, **kw):
         if args[:2] == ["stack", "export"]:  # --show-secrets: the same export, secrets in clear
-            assert args[2:] == ["--show-secrets"], args
+            assert args[2:] in ([], ["--show-secrets"]), args
             return SimpleNamespace(stdout=json.dumps({"version": 3, "deployment": self.export_stack().deployment}))
+        if args[:3] == ["stack", "import", "--file"]:
+            self.w.imported.append(args[3])
+            self.w.state = {r["urn"]: {k: v for k, v in r.items() if k != "urn"}
+                            for r in json.loads(Path(args[3]).read_text())["deployment"]["resources"]}
+            return SimpleNamespace(stdout="")
         if args[:2] == ["state", "delete"]:
             # pulumi state delete refuses a protected resource without --force.
             assert args[3:] == ["--yes"], args

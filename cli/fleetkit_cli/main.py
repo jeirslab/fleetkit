@@ -6,6 +6,7 @@
   fleetkit deploy ESTATE [options]       pulumi up + colmena apply
   fleetkit adopt ESTATE [options]        import what already exists into state
   fleetkit forget ESTATE STACK URN       drop a resource the program no longer has from state
+  fleetkit rehome ESTATE STACK KEY       record a guest moved by hand to another node, without a replace
   fleetkit serve [--listen ...]          the same deploys over HTTP (api.py)
   fleetkit tools [list|check|NAME ...]   the repo's custom tools (tools_main.py)
   fleetkit tailnet versions [options]    Tailscale client versions of the tailnets (tailnet.py)
@@ -27,6 +28,7 @@ import click
 
 from . import adopt as adoption
 from . import forget as forgetting
+from . import rehome as rehoming
 from . import guard, pipeline, render
 from .events import Cancelled, Emitter
 from .settings import Settings, SettingsError
@@ -336,6 +338,57 @@ def forget_cmd(ctx: click.Context, estate: str, stack: str, urn: str, apply_: bo
     else:
         for line in forgetting.text(report):
             click.echo(line)
+
+
+@cli.command("rehome")
+@click.argument("estate")
+@click.argument("stack")
+@click.argument("key")
+@click.option("--accept-update", is_flag=True,
+              help="Accept the update an import that does not record cpu or memory plans (a guest REBOOTS).")
+@click.option("--apply", "apply_", is_flag=True, help="Do it. Without it: the checks and the report only.")
+@click.option("--json", "as_json", is_flag=True, help="The report as one JSON document on stdout.")
+@click.pass_context
+def rehome_cmd(ctx: click.Context, estate: str, stack: str, key: str, accept_update: bool, apply_: bool,
+               as_json: bool) -> None:
+    """Record that guest KEY moved to the node the program declares (state only, no replace).
+
+    For a guest moved by hand in Proxmox: the state has its old node, and a
+    deploy would replace it. Refused unless the state's node differs from the
+    declared one, the cluster has the vmid on the declared node, and the
+    stack's adoption id is <node>/<vmid>. --apply saves the state, drops that
+    one entry and adopts it again by the new id (`fleetkit adopt`'s checks
+    apply); a failure puts the saved state back. Nothing real is touched."""
+    s = _settings(ctx)
+
+    def sink(e: dict) -> None:  # stdout carries the report only
+        if e["kind"] == "log":
+            click.echo(f"  {e['stage']:>6} | {e['line']}", err=True)
+        elif e["kind"] in ("diagnostic", "error", "failed-step"):
+            rest = {k: v for k, v in e.items() if k not in ("ts", "stage", "kind", "trace")}
+            click.secho(f"[{e['stage']}] {e['kind']} {json.dumps(rest)}", fg="red", err=True)
+
+    ev = Emitter(sink)
+    try:
+        with _signals(ev):
+            report = rehoming.run(s, estate, stack, key, ev, apply_, accept_update)
+    except Cancelled as e:
+        raise _cancelled(e)
+    except KeyboardInterrupt:
+        ev.cancel()
+        raise click.ClickException("interrupted")
+    except Exception as e:  # noqa: BLE001 - shown as the command's error
+        if ev.cancelled:
+            raise click.ClickException(ev.redact(f"cancelled ({type(e).__name__}: {e})"))
+        known = isinstance(e, (rehoming.RehomeError, forgetting.ForgetError, adoption.AdoptError, render.RenderError))
+        raise click.ClickException(ev.redact(str(e) if known else f"{type(e).__name__}: {e}"))
+    if as_json:
+        click.echo(json.dumps(report, indent=1))
+    else:
+        for line in rehoming.text(report):
+            click.echo(line)
+    if report["apply"] and not report["rehomed"]:
+        ctx.exit(1)
 
 
 @cli.command()

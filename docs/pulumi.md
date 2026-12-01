@@ -930,6 +930,36 @@ never forgotten. The engine's own refusal of a resource others depend on
 stands (no `--force`). Like adoption it is a CLI command only (no API route:
 the API's jobs are deploys); run it where the stack's state is reachable.
 
+## Rehoming a guest moved by hand (`fleetkit rehome`, `cli/fleetkit_cli/rehome.py`)
+
+A guest moved between nodes in Proxmox (`pct migrate`, a restore) is still in
+state under its old `nodeName`. `node_name` forces a replacement, so once the
+declaration follows the guest a deploy plans delete-replaced and
+create-replacement for a live guest (a `protect`ed one refuses; the others
+are destroyed). `forget` refuses a declared guest and `adopt` skips one that is
+in state, so `rehome` does the two for one guest, by resource key:
+
+```sh
+fleetkit rehome homelab homelab-guests paypal-demos            # the checks and the report only
+fleetkit rehome homelab homelab-guests paypal-demos --apply    # state: drop the entry, adopt it again
+fleetkit rehome ... --apply --accept-update                    # when adopt reports import+unrecorded
+```
+
+Refused, with nothing changed, unless: the key is a declared container or VM
+with a literal `nodeName`; it is in state, on another node; the cluster (the
+provider's endpoint and token, read as `forget` does) has its vmid on the
+declared node; and the stack's adoption id is `<declared node>/<vmid>`.
+`--apply` saves the stack's state (`pulumi stack export`, secrets stay
+encrypted, `<state dir>/rehome/<stack>-<time>.json`, mode 0600), unprotects and
+deletes that one entry, and runs `fleetkit adopt` for that resource alone, with
+all of adopt's checks (the adopted guest `same` in a preview of the real
+program, no guest deleted or replaced in any stack of the estate). If adopt
+refuses or fails, the saved state is imported back. Nothing real is touched.
+A guest whose adoption would update it (`import+update`, or `import+unrecorded`
+with `adoption.unrecorded = "apply"`, which reboots it) is refused unless
+`--accept-update`; with `"ignore"` the adoption is clean. Run it where the
+stack's state is reachable, with no deploy running (Pulumi's lock). CLI only.
+
 ## GitOps (`fleetkit serve --repo`, `cli/fleetkit_cli/gitops.py`)
 
 The branch is the desired state, and the server deploys it on itself:
