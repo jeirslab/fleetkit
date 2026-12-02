@@ -178,5 +178,29 @@ assert h == [
   status=fail
 fi
 
+# USB passthrough by cluster mapping: usb[] renders mapping (and usb3 when set).
+cat >"$TMP/usb.nix" <<'NIX'
+_: {
+  fleet.guests.gaps.cam = {
+    vmid = 9591; kind = "vm"; on = "s1/n1";
+    networkInterfaces = [ { network = "lan"; address = "192.0.2.98"; } ];
+    disks = [ { role = "root"; size = 8; interface = "scsi0"; } ];
+    usb = [ { mapping = "webcam"; } { mapping = "disk"; usb3 = true; } ];
+  };
+}
+NIX
+if ! render gaps "$TMP/usb.nix"; then
+  echo "FAIL usb: did not render" >&2
+  tail -n 20 "$TMP/gaps.err" >&2
+  status=fail
+elif ! out=$(python3 -c '
+import json, sys
+u = json.load(open(sys.argv[1]))["resource"]["proxmox_virtual_environment_vm"]["cam"]["usb"]
+assert u == [{"mapping": "webcam"}, {"mapping": "disk", "usb3": True}], u
+' "$TMP/gaps.json" 2>&1); then
+  echo "FAIL usb: $out" >&2
+  status=fail
+fi
+
 printf '{"terraform":"%s"}\n' "$status"
 [[ $status == pass ]]
