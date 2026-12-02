@@ -416,6 +416,18 @@ let
     };
   };
 
+  # A host USB device by its cluster mapping (Datacenter > Resource Mappings > USB): an API token
+  # with Mapping.Use may attach a mapped device; a raw host id needs root@pam.
+  usbType = types.submodule {
+    options = {
+      mapping = mkOption {
+        type = types.str;
+        description = "vm only: usb.mapping, the cluster USB mapping's name.";
+      };
+      usb3 = nullable types.bool "usb.usb3.";
+    };
+  };
+
   # ---------------------------------------------------------- guest type --
   # The knob set plus what only a guest can say about itself: an estate
   # default that made every VM of the estate a template would be meaningless.
@@ -485,6 +497,11 @@ let
             type = types.listOf hostpciType;
             default = [ ];
             description = "vm only: hostpci[] (PCI passthrough of node pcie devices).";
+          };
+          usb = mkOption {
+            type = types.listOf usbType;
+            default = [ ];
+            description = "vm only: usb[] (host USB devices, by cluster mapping).";
           };
           idmap = mkOption {
             type = types.listOf idmapType;
@@ -1031,6 +1048,7 @@ let
             inherit (x) rombar xvga;
           }) g.hostpci
         );
+        usb = nonEmpty (map (x: { inherit (x) mapping usb3; }) g.usb);
       };
     in
     {
@@ -1112,6 +1130,7 @@ let
     ) (foreignKnobs g.kind)
     ++ optionals isLxc [
       (check "${where}.hostpci" (g.hostpci == [ ]) "is vm-only but kind is \"lxc\"")
+      (check "${where}.usb" (g.usb == [ ]) "is vm-only but kind is \"lxc\"")
       (check "${where}.vm.efiDisk" (g.vm.efiDisk == null) "is vm-only but kind is \"lxc\"")
       (check "${where}.console" (
         !(g.console.omit == true && g.console.type != null)
