@@ -81,6 +81,16 @@ class GitHub:
                 time.sleep(wait)
         return None
 
+    def commit(self, repo: str, sha: str) -> dict[str, Any]:
+        """Who wrote `sha` as GitHub knows it: author login, whether GitHub
+        verified its signature, and the files it changes (None past GitHub's
+        300-file page: too many to vouch for)."""
+        c = self._req("GET", f"/repos/{repo}/commits/{sha}") or {}
+        files = [f["filename"] for f in c.get("files") or []]
+        return {"login": (c.get("author") or {}).get("login"),
+                "verified": bool(((c.get("commit") or {}).get("verification") or {}).get("verified")),
+                "files": files if len(files) < 300 else None}
+
     def checks(self, repo: str, sha: str) -> dict[str, str]:
         """Check-run name (a job's own name, not "workflow / job") or status
         context -> its outcome on `sha`. Per app the newest run of a name

@@ -72,6 +72,7 @@ GREEN_KEEP = 2000  # commits known to have passed the guard
 class Forge(Protocol):
     def merged_pr(self, repo: str, sha: str) -> Optional[dict[str, Any]]: ...
     def checks(self, repo: str, sha: str) -> dict[str, str]: ...
+    def commit(self, repo: str, sha: str) -> dict[str, Any]: ...
     def fast_forward(self, repo: str, branch: str, sha: str) -> None: ...
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]: ...
 
@@ -113,6 +114,7 @@ class Pipeline:
                  tracker: Optional[Tracker], runner: Optional[Runner], deployer: Deployer, git: Git, *,
                  stable: str = "stable", required: tuple[str, ...] = (), protect: tuple[str, ...] = (),
                  nixos_on: tuple[str, ...] = (), timeout: float = 1800, done_state: str = "Done",
+                 trusted_bots: tuple[str, ...] = (), trusted_paths: tuple[str, ...] = (),
                  reopen_state: str = "To Do", public_url: Optional[str] = None,
                  alert: Callable[[str], None] = lambda msg: None,
                  spawn: Optional[Callable[[Callable[[], None]], None]] = None,
@@ -122,6 +124,7 @@ class Pipeline:
         self.forge, self.tracker, self.runner, self.deployer, self.git = forge, tracker, runner, deployer, git
         self.required, self.protect, self.nixos_on, self.timeout = required, protect, nixos_on, timeout
         self.done_state, self.reopen_state, self.public_url = done_state, reopen_state, public_url
+        self.trusted_bots, self.trusted_paths = trusted_bots, trusted_paths
         self._alert, self.clock = alert, clock
         self.spawn = spawn or (lambda f: threading.Thread(target=f, name="run", daemon=True).start())
         self.lock = threading.RLock()
@@ -273,6 +276,8 @@ class Pipeline:
 
     def _refusal(self, sha: str) -> tuple[Optional[str], Optional[int]]:
         pr = self.forge.merged_pr(self.repo, sha)
+        if not pr and self._trusted(sha):
+            return None, None
         if not pr:
             return f"{sha[:12]} is not the merge commit of a pull request (a direct push?)", None
         n = pr.get("number")
@@ -283,6 +288,17 @@ class Pipeline:
         if bad:
             return f"#{n} has required checks that are not green ({', '.join(bad)})", n
         return None, n
+
+    def _trusted(self, sha: str) -> bool:
+        """A direct commit an estate's own bot wrote (FLEETKIT_TRUSTED_BOTS): GitHub
+        signed it, and it touches only FLEETKIT_TRUSTED_PATHS (the files the
+        estate manages, e.g. .github/workflows/*). Off unless both are set."""
+        if not (self.trusted_bots and self.trusted_paths):
+            return False
+        c = self.forge.commit(self.repo, sha)
+        files = c.get("files")
+        return bool(c.get("verified") and c.get("login") in self.trusted_bots and files
+                    and all(any(fnmatch.fnmatch(f, g) for g in self.trusted_paths) for f in files))
 
     def _order(self, sha: str, base: Optional[str] = None, retry: bool = False) -> Optional[str]:
         """Why `sha` is not a step forward: it must descend from stable, differ

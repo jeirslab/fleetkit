@@ -4,6 +4,10 @@ the environment. stdlib only.
   FLEETKIT_GITHUB_REPO        owner/name: the one repository the server runs (required)
   FLEETKIT_STABLE_BRANCH      the last verified commit (default stable)
   FLEETKIT_REQUIRED_CHECKS    check-run names (a job's own name) a merged PR's head must have green
+  FLEETKIT_TRUSTED_BOTS       GitHub logins (an estate's App bot) whose GitHub-verified direct
+                              commits to the deploy branch pass the guard without a pull request,
+                              when every file they change matches FLEETKIT_TRUSTED_PATHS (fnmatch;
+                              e.g. .github/workflows/*). Both unset: every commit needs a PR
   FLEETKIT_PROTECT            fnmatch patterns of <stack>/<key>: any change stops the run (required)
   FLEETKIT_VERIFIED_ON        Colmena node names (no @tags, no globs) a run applies NixOS to;
                               unset: no NixOS stage. A protected node (tagged mainnet, or its
@@ -191,5 +195,6 @@ def pipeline(s: Settings, repo: Any, manager: JobManager) -> Any:
                     stable=env("FLEETKIT_STABLE_BRANCH") or "stable",
                     required=split("FLEETKIT_REQUIRED_CHECKS"), protect=protect, nixos_on=on,
                     timeout=float(env("FLEETKIT_REVIEW_TIMEOUT") or 1800),
+                    trusted_bots=split("FLEETKIT_TRUSTED_BOTS"), trusted_paths=split("FLEETKIT_TRUSTED_PATHS"),
                     done_state=env("FLEETKIT_TICKET_DONE") or "Done",
                     reopen_state=env("FLEETKIT_TICKET_REOPEN") or "To Do", public_url=g.public_url, alert=alert)
