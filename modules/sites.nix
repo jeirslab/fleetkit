@@ -154,10 +154,12 @@ let
       {
         options = {
           id = h.mkId id;
-          # windows: a machine the model records (address, keys) without building or deploying it.
+          # windows, steamos: a machine the model records (address, keys) without building or
+          # deploying it as a system; a steamos node may still read secrets (hostKeys.age).
           osType = req (types.enum [
             "debian-pve"
             "nixos"
+            "steamos"
             "windows"
           ]);
           address = req ipv4;

@@ -47,8 +47,8 @@ class ForgetError(Exception):
     pass
 
 
-def cluster_vmids(endpoint: str, token: str, insecure: bool = False) -> set[str]:
-    """The vmids of every container and VM of the cluster (GET
+def cluster_guests(endpoint: str, token: str, insecure: bool = False) -> dict[str, str]:
+    """{vmid: node} of every container and VM of the cluster (GET
     /api2/json/cluster/resources?type=vm), as the provider reads them."""
     url = endpoint.rstrip("/") + "/api2/json/cluster/resources?type=vm"
     req = urllib.request.Request(url, headers={"Authorization": f"PVEAPIToken={token}"})
@@ -62,7 +62,11 @@ def cluster_vmids(endpoint: str, token: str, insecure: bool = False) -> set[str]
             body = json.load(r)
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise ForgetError(f"the Proxmox API at {endpoint} could not be read ({type(e).__name__}: {e})") from None
-    return {str(g["vmid"]) for g in body.get("data") or [] if g.get("vmid") is not None}
+    return {str(g["vmid"]): str(g.get("node") or "") for g in body.get("data") or [] if g.get("vmid") is not None}
+
+
+def cluster_vmids(endpoint: str, token: str, insecure: bool = False) -> set[str]:
+    return set(cluster_guests(endpoint, token, insecure))
 
 
 def _secret_state(st: Any) -> list[dict[str, Any]]:
@@ -154,9 +158,9 @@ def _from_program(s: Settings, st: dict[str, Any], program: dict[str, Any], prov
     return endpoint, token, insecure
 
 
-def _check_gone(resources: list[dict[str, Any]], r: dict[str, Any], ev: Emitter,
-                fetch: Callable[[str, str, bool], set[str]],
-                from_program: Optional[Callable[[str], tuple[Any, Any, bool]]] = None) -> dict[str, Any]:
+def access(resources: list[dict[str, Any]], r: dict[str, Any], ev: Emitter,
+           from_program: Optional[Callable[[str], tuple[Any, Any, bool]]] = None) -> tuple[str, str, bool, str]:
+    """(endpoint, token, insecure, vmid) of the cluster the guest `r` lives in, from its provider."""
     vmid = str(r.get("id") or "")
     if not vmid.isdigit():
         raise ForgetError(f"{r['urn']} is a guest whose state id {vmid!r} is not a vmid: it cannot be checked "
@@ -172,6 +176,13 @@ def _check_gone(resources: list[dict[str, Any]], r: dict[str, Any], ev: Emitter,
         raise ForgetError(f"the provider {prov['urn']} has no endpoint and apiToken in state: the cluster cannot be "
                           f"asked whether vmid {vmid} is gone")
     ev.secret(token)
+    return endpoint, token, insecure, vmid
+
+
+def _check_gone(resources: list[dict[str, Any]], r: dict[str, Any], ev: Emitter,
+                fetch: Callable[[str, str, bool], set[str]],
+                from_program: Optional[Callable[[str], tuple[Any, Any, bool]]] = None) -> dict[str, Any]:
+    endpoint, token, insecure, vmid = access(resources, r, ev, from_program)
     present = fetch(endpoint, token, insecure)
     if vmid in present:
         raise ForgetError(f"vmid {vmid} ({r['urn']}) EXISTS in the cluster at {endpoint}: not forgotten. Delete the "
