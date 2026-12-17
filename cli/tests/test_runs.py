@@ -40,7 +40,10 @@ def commit(repo, text, msg):
 
 class Forge:
     def __init__(self):
-        self.prs, self.checked, self.moved, self.opened = {}, {}, [], []
+        self.prs, self.checked, self.moved, self.opened, self.commits = {}, {}, [], [], {}
+
+    def commit(self, repo, sha):
+        return self.commits.get(sha, {"login": "someone", "verified": False, "files": ["app.txt"]})
 
     def merge(self, sha, n, base="unstable", checks=None):
         self.prs[sha] = {"number": n, "base": {"ref": base}, "head": {"sha": f"head{n}"}, "merge_commit_sha": sha}
@@ -187,6 +190,38 @@ def test_a_direct_push_folded_into_a_green_merge_stops_for_a_person(env):
     # A person vouches for the range: the same commit runs again.
     env.p.resolve(r["id"], "pushed by me, checked", "operator", accept=True)
     assert only(env.p, "reviewing")["sha"] == sha
+
+
+BOT = "estate-fleet[bot]"
+
+
+def bot_commit(e, verified=True, login=BOT, files=(".github/workflows/ci.yml",)):
+    sha = commit(e.origin, f"bot {len(e.forge.commits)}\n", "managed by the estate")
+    e.forge.commits[sha] = {"login": login, "verified": verified, "files": None if files is None else list(files)}
+    return sha
+
+
+@pytest.mark.parametrize("kw, passes", [
+    ({}, True),                                            # the estate's bot, workflows only, signed
+    ({"files": (".github/workflows/ci.yml", "flake.nix")}, False),  # touches more than it manages
+    ({"verified": False}, False),                          # not signed by GitHub: authorship unproven
+    ({"login": "someone"}, False),                         # another author
+    ({"files": None}, False),                              # too many files to list
+])
+def test_an_estate_bots_managed_commit_passes_the_guard(env, kw, passes):
+    env.p.trusted_bots, env.p.trusted_paths = (BOT,), (".github/workflows/*",)
+    bot_commit(env, **kw)
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    if passes:
+        assert only(env.p, "reviewing")
+    else:
+        assert "not the merge commit" in only(env.p, "needs-operator")["log"][-1]["msg"]
+
+
+def test_trusted_bots_are_off_unless_configured(env):
+    bot_commit(env)
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    assert only(env.p, "needs-operator")
 
 
 def test_a_replayed_older_merge_is_refused(env):
