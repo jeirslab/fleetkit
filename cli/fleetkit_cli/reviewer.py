@@ -80,7 +80,8 @@ class Server:
         data = None if body is None else json.dumps(body).encode()
         r = urllib.request.Request(self.url + path, data=data, method=method,
                                    headers={**self.h, "Content-Type": "application/json"})
-        with urllib.request.urlopen(r, timeout=60) as resp:
+        # a long run's /diff takes over a minute to build (INFRA-1335)
+        with urllib.request.urlopen(r, timeout=300) as resp:
             return json.loads(resp.read() or b"null")
 
 
