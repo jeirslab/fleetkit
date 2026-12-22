@@ -1,0 +1,887 @@
+{
+ "bridge": "1.4.0",
+ "dataSources": {
+  "tailscale_4via6": {
+   "f": {
+    "cidr": {
+     "n": "cidr"
+    },
+    "id": {
+     "n": "id"
+    },
+    "ipv6": {
+     "n": "ipv6"
+    },
+    "site": {
+     "n": "site"
+    }
+   },
+   "token": "tailscale:index/get4via6:get4via6"
+  },
+  "tailscale_acl": {
+   "f": {
+    "hujson": {
+     "n": "hujson"
+    },
+    "id": {
+     "n": "id"
+    },
+    "json": {
+     "n": "json"
+    }
+   },
+   "token": "tailscale:index/getAcl:getAcl"
+  },
+  "tailscale_device": {
+   "f": {
+    "addresses": {
+     "arr": true,
+     "n": "addresses"
+    },
+    "authorized": {
+     "n": "authorized"
+    },
+    "blocks_incoming_connections": {
+     "n": "blocksIncomingConnections"
+    },
+    "client_version": {
+     "n": "clientVersion"
+    },
+    "created": {
+     "n": "created"
+    },
+    "expires": {
+     "n": "expires"
+    },
+    "hostname": {
+     "n": "hostname"
+    },
+    "id": {
+     "n": "id"
+    },
+    "is_external": {
+     "n": "isExternal"
+    },
+    "key_expiry_disabled": {
+     "n": "keyExpiryDisabled"
+    },
+    "last_seen": {
+     "n": "lastSeen"
+    },
+    "machine_key": {
+     "n": "machineKey"
+    },
+    "name": {
+     "n": "name"
+    },
+    "node_id": {
+     "n": "nodeId"
+    },
+    "node_key": {
+     "n": "nodeKey"
+    },
+    "os": {
+     "n": "os"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    },
+    "tailnet_lock_error": {
+     "n": "tailnetLockError"
+    },
+    "tailnet_lock_key": {
+     "n": "tailnetLockKey"
+    },
+    "update_available": {
+     "n": "updateAvailable"
+    },
+    "user": {
+     "n": "user"
+    },
+    "wait_for": {
+     "n": "waitFor"
+    }
+   },
+   "token": "tailscale:index/getDevice:getDevice"
+  },
+  "tailscale_devices": {
+   "f": {
+    "devices": {
+     "arr": true,
+     "f": {
+      "addresses": {
+       "arr": true,
+       "n": "addresses"
+      },
+      "authorized": {
+       "n": "authorized"
+      },
+      "blocks_incoming_connections": {
+       "n": "blocksIncomingConnections"
+      },
+      "client_version": {
+       "n": "clientVersion"
+      },
+      "created": {
+       "n": "created"
+      },
+      "expires": {
+       "n": "expires"
+      },
+      "hostname": {
+       "n": "hostname"
+      },
+      "id": {
+       "n": "id"
+      },
+      "is_external": {
+       "n": "isExternal"
+      },
+      "key_expiry_disabled": {
+       "n": "keyExpiryDisabled"
+      },
+      "last_seen": {
+       "n": "lastSeen"
+      },
+      "machine_key": {
+       "n": "machineKey"
+      },
+      "name": {
+       "n": "name"
+      },
+      "node_id": {
+       "n": "nodeId"
+      },
+      "node_key": {
+       "n": "nodeKey"
+      },
+      "os": {
+       "n": "os"
+      },
+      "tags": {
+       "arr": true,
+       "n": "tags"
+      },
+      "tailnet_lock_error": {
+       "n": "tailnetLockError"
+      },
+      "tailnet_lock_key": {
+       "n": "tailnetLockKey"
+      },
+      "update_available": {
+       "n": "updateAvailable"
+      },
+      "user": {
+       "n": "user"
+      }
+     },
+     "n": "devices"
+    },
+    "filter": {
+     "arr": true,
+     "f": {
+      "name": {
+       "n": "name"
+      },
+      "values": {
+       "arr": true,
+       "n": "values"
+      }
+     },
+     "n": "filters"
+    },
+    "id": {
+     "n": "id"
+    },
+    "name_prefix": {
+     "n": "namePrefix"
+    }
+   },
+   "token": "tailscale:index/getDevices:getDevices"
+  },
+  "tailscale_service": {
+   "f": {
+    "addrs": {
+     "arr": true,
+     "n": "addrs"
+    },
+    "comment": {
+     "n": "comment"
+    },
+    "id": {
+     "n": "id"
+    },
+    "name": {
+     "n": "name"
+    },
+    "ports": {
+     "arr": true,
+     "n": "ports"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    }
+   },
+   "token": "tailscale:index/getService:getService"
+  },
+  "tailscale_user": {
+   "f": {
+    "created": {
+     "n": "created"
+    },
+    "currently_connected": {
+     "n": "currentlyConnected"
+    },
+    "device_count": {
+     "n": "deviceCount"
+    },
+    "display_name": {
+     "n": "displayName"
+    },
+    "id": {
+     "n": "id"
+    },
+    "last_seen": {
+     "n": "lastSeen"
+    },
+    "login_name": {
+     "n": "loginName"
+    },
+    "profile_pic_url": {
+     "n": "profilePicUrl"
+    },
+    "role": {
+     "n": "role"
+    },
+    "status": {
+     "n": "status"
+    },
+    "tailnet_id": {
+     "n": "tailnetId"
+    },
+    "type": {
+     "n": "type"
+    }
+   },
+   "token": "tailscale:index/getUser:getUser"
+  },
+  "tailscale_users": {
+   "f": {
+    "id": {
+     "n": "id"
+    },
+    "role": {
+     "n": "role"
+    },
+    "type": {
+     "n": "type"
+    },
+    "users": {
+     "arr": true,
+     "f": {
+      "created": {
+       "n": "created"
+      },
+      "currently_connected": {
+       "n": "currentlyConnected"
+      },
+      "device_count": {
+       "n": "deviceCount"
+      },
+      "display_name": {
+       "n": "displayName"
+      },
+      "id": {
+       "n": "id"
+      },
+      "last_seen": {
+       "n": "lastSeen"
+      },
+      "login_name": {
+       "n": "loginName"
+      },
+      "profile_pic_url": {
+       "n": "profilePicUrl"
+      },
+      "role": {
+       "n": "role"
+      },
+      "status": {
+       "n": "status"
+      },
+      "tailnet_id": {
+       "n": "tailnetId"
+      },
+      "type": {
+       "n": "type"
+      }
+     },
+     "n": "users"
+    }
+   },
+   "token": "tailscale:index/getUsers:getUsers"
+  }
+ },
+ "package": "tailscale",
+ "provider": {
+  "api_key": {
+   "n": "apiKey"
+  },
+  "audience": {
+   "n": "audience"
+  },
+  "base_url": {
+   "n": "baseUrl"
+  },
+  "identity_token": {
+   "n": "identityToken"
+  },
+  "identity_token_environment_variable_name": {
+   "n": "identityTokenEnvironmentVariableName"
+  },
+  "oauth_client_id": {
+   "n": "oauthClientId"
+  },
+  "oauth_client_secret": {
+   "n": "oauthClientSecret"
+  },
+  "scopes": {
+   "arr": true,
+   "n": "scopes"
+  },
+  "tailnet": {
+   "n": "tailnet"
+  },
+  "user_agent": {
+   "n": "userAgent"
+  }
+ },
+ "resources": {
+  "tailscale_acl": {
+   "f": {
+    "acl": {
+     "n": "acl"
+    },
+    "id": {
+     "n": "id"
+    },
+    "overwrite_existing_content": {
+     "n": "overwriteExistingContent"
+    },
+    "reset_acl_on_destroy": {
+     "n": "resetAclOnDestroy"
+    }
+   },
+   "token": "tailscale:index/acl:Acl"
+  },
+  "tailscale_aws_external_id": {
+   "f": {
+    "external_id": {
+     "n": "externalId"
+    },
+    "id": {
+     "n": "id"
+    },
+    "tailscale_aws_account_id": {
+     "n": "tailscaleAwsAccountId"
+    }
+   },
+   "token": "tailscale:index/awsExternalId:AwsExternalId"
+  },
+  "tailscale_contacts": {
+   "f": {
+    "account": {
+     "arr": true,
+     "f": {
+      "email": {
+       "n": "email"
+      }
+     },
+     "n": "accounts"
+    },
+    "id": {
+     "n": "id"
+    },
+    "security": {
+     "arr": true,
+     "f": {
+      "email": {
+       "n": "email"
+      }
+     },
+     "n": "securities"
+    },
+    "support": {
+     "arr": true,
+     "f": {
+      "email": {
+       "n": "email"
+      }
+     },
+     "n": "supports"
+    }
+   },
+   "token": "tailscale:index/contacts:Contacts"
+  },
+  "tailscale_device_authorization": {
+   "f": {
+    "authorized": {
+     "n": "authorized"
+    },
+    "device_id": {
+     "n": "deviceId"
+    },
+    "id": {
+     "n": "id"
+    }
+   },
+   "token": "tailscale:index/deviceAuthorization:DeviceAuthorization"
+  },
+  "tailscale_device_key": {
+   "f": {
+    "device_id": {
+     "n": "deviceId"
+    },
+    "id": {
+     "n": "id"
+    },
+    "key_expiry_disabled": {
+     "n": "keyExpiryDisabled"
+    }
+   },
+   "token": "tailscale:index/deviceKey:DeviceKey"
+  },
+  "tailscale_device_subnet_routes": {
+   "f": {
+    "device_id": {
+     "n": "deviceId"
+    },
+    "id": {
+     "n": "id"
+    },
+    "routes": {
+     "arr": true,
+     "n": "routes"
+    }
+   },
+   "token": "tailscale:index/deviceSubnetRoutes:DeviceSubnetRoutes"
+  },
+  "tailscale_device_tags": {
+   "f": {
+    "device_id": {
+     "n": "deviceId"
+    },
+    "id": {
+     "n": "id"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    }
+   },
+   "token": "tailscale:index/deviceTags:DeviceTags"
+  },
+  "tailscale_dns_configuration": {
+   "f": {
+    "id": {
+     "n": "id"
+    },
+    "magic_dns": {
+     "n": "magicDns"
+    },
+    "nameservers": {
+     "arr": true,
+     "f": {
+      "address": {
+       "n": "address"
+      },
+      "use_with_exit_node": {
+       "n": "useWithExitNode"
+      }
+     },
+     "n": "nameservers"
+    },
+    "override_local_dns": {
+     "n": "overrideLocalDns"
+    },
+    "search_paths": {
+     "arr": true,
+     "n": "searchPaths"
+    },
+    "split_dns": {
+     "arr": true,
+     "f": {
+      "domain": {
+       "n": "domain"
+      },
+      "nameservers": {
+       "arr": true,
+       "f": {
+        "address": {
+         "n": "address"
+        },
+        "use_with_exit_node": {
+         "n": "useWithExitNode"
+        }
+       },
+       "n": "nameservers"
+      }
+     },
+     "n": "splitDns"
+    }
+   },
+   "token": "tailscale:index/dnsConfiguration:DnsConfiguration"
+  },
+  "tailscale_dns_nameservers": {
+   "f": {
+    "id": {
+     "n": "id"
+    },
+    "nameservers": {
+     "arr": true,
+     "n": "nameservers"
+    }
+   },
+   "token": "tailscale:index/dnsNameservers:DnsNameservers"
+  },
+  "tailscale_dns_preferences": {
+   "f": {
+    "id": {
+     "n": "id"
+    },
+    "magic_dns": {
+     "n": "magicDns"
+    }
+   },
+   "token": "tailscale:index/dnsPreferences:DnsPreferences"
+  },
+  "tailscale_dns_search_paths": {
+   "f": {
+    "id": {
+     "n": "id"
+    },
+    "search_paths": {
+     "arr": true,
+     "n": "searchPaths"
+    }
+   },
+   "token": "tailscale:index/dnsSearchPaths:DnsSearchPaths"
+  },
+  "tailscale_dns_split_nameservers": {
+   "f": {
+    "domain": {
+     "n": "domain"
+    },
+    "id": {
+     "n": "id"
+    },
+    "nameservers": {
+     "arr": true,
+     "n": "nameservers"
+    }
+   },
+   "token": "tailscale:index/dnsSplitNameservers:DnsSplitNameservers"
+  },
+  "tailscale_federated_identity": {
+   "f": {
+    "audience": {
+     "n": "audience"
+    },
+    "created_at": {
+     "n": "createdAt"
+    },
+    "custom_claim_rules": {
+     "map": true,
+     "n": "customClaimRules"
+    },
+    "description": {
+     "n": "description"
+    },
+    "id": {
+     "n": "id"
+    },
+    "issuer": {
+     "n": "issuer"
+    },
+    "scopes": {
+     "arr": true,
+     "n": "scopes"
+    },
+    "subject": {
+     "n": "subject"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    },
+    "updated_at": {
+     "n": "updatedAt"
+    },
+    "user_id": {
+     "n": "userId"
+    }
+   },
+   "token": "tailscale:index/federatedIdentity:FederatedIdentity"
+  },
+  "tailscale_logstream_configuration": {
+   "f": {
+    "compression_format": {
+     "n": "compressionFormat"
+    },
+    "destination_type": {
+     "n": "destinationType"
+    },
+    "gcs_bucket": {
+     "n": "gcsBucket"
+    },
+    "gcs_credentials": {
+     "n": "gcsCredentials"
+    },
+    "gcs_key_prefix": {
+     "n": "gcsKeyPrefix"
+    },
+    "gcs_scopes": {
+     "arr": true,
+     "n": "gcsScopes"
+    },
+    "id": {
+     "n": "id"
+    },
+    "log_type": {
+     "n": "logType"
+    },
+    "s3_access_key_id": {
+     "n": "s3AccessKeyId"
+    },
+    "s3_authentication_type": {
+     "n": "s3AuthenticationType"
+    },
+    "s3_bucket": {
+     "n": "s3Bucket"
+    },
+    "s3_external_id": {
+     "n": "s3ExternalId"
+    },
+    "s3_key_prefix": {
+     "n": "s3KeyPrefix"
+    },
+    "s3_region": {
+     "n": "s3Region"
+    },
+    "s3_role_arn": {
+     "n": "s3RoleArn"
+    },
+    "s3_secret_access_key": {
+     "n": "s3SecretAccessKey"
+    },
+    "token": {
+     "n": "token"
+    },
+    "upload_period_minutes": {
+     "n": "uploadPeriodMinutes"
+    },
+    "url": {
+     "n": "url"
+    },
+    "user": {
+     "n": "user"
+    }
+   },
+   "token": "tailscale:index/logstreamConfiguration:LogstreamConfiguration"
+  },
+  "tailscale_oauth_client": {
+   "f": {
+    "created_at": {
+     "n": "createdAt"
+    },
+    "description": {
+     "n": "description"
+    },
+    "id": {
+     "n": "id"
+    },
+    "key": {
+     "n": "key"
+    },
+    "scopes": {
+     "arr": true,
+     "n": "scopes"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    },
+    "updated_at": {
+     "n": "updatedAt"
+    },
+    "user_id": {
+     "n": "userId"
+    }
+   },
+   "token": "tailscale:index/oauthClient:OauthClient"
+  },
+  "tailscale_posture_integration": {
+   "f": {
+    "client_id": {
+     "n": "clientId"
+    },
+    "client_secret": {
+     "n": "clientSecret"
+    },
+    "cloud_id": {
+     "n": "cloudId"
+    },
+    "id": {
+     "n": "id"
+    },
+    "posture_provider": {
+     "n": "postureProvider"
+    },
+    "tenant_id": {
+     "n": "tenantId"
+    }
+   },
+   "token": "tailscale:index/postureIntegration:PostureIntegration"
+  },
+  "tailscale_service": {
+   "f": {
+    "addrs": {
+     "arr": true,
+     "n": "addrs"
+    },
+    "comment": {
+     "n": "comment"
+    },
+    "id": {
+     "n": "id"
+    },
+    "name": {
+     "n": "name"
+    },
+    "ports": {
+     "arr": true,
+     "n": "ports"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    }
+   },
+   "token": "tailscale:index/service:Service"
+  },
+  "tailscale_tailnet_key": {
+   "f": {
+    "created_at": {
+     "n": "createdAt"
+    },
+    "description": {
+     "n": "description"
+    },
+    "ephemeral": {
+     "n": "ephemeral"
+    },
+    "expires_at": {
+     "n": "expiresAt"
+    },
+    "expiry": {
+     "n": "expiry"
+    },
+    "id": {
+     "n": "id"
+    },
+    "invalid": {
+     "n": "invalid"
+    },
+    "key": {
+     "n": "key"
+    },
+    "preauthorized": {
+     "n": "preauthorized"
+    },
+    "recreate_if_invalid": {
+     "n": "recreateIfInvalid"
+    },
+    "reusable": {
+     "n": "reusable"
+    },
+    "tags": {
+     "arr": true,
+     "n": "tags"
+    },
+    "user_id": {
+     "n": "userId"
+    }
+   },
+   "token": "tailscale:index/tailnetKey:TailnetKey"
+  },
+  "tailscale_tailnet_settings": {
+   "f": {
+    "acls_external_link": {
+     "n": "aclsExternalLink"
+    },
+    "acls_externally_managed_on": {
+     "n": "aclsExternallyManagedOn"
+    },
+    "devices_approval_on": {
+     "n": "devicesApprovalOn"
+    },
+    "devices_auto_updates_on": {
+     "n": "devicesAutoUpdatesOn"
+    },
+    "devices_key_duration_days": {
+     "n": "devicesKeyDurationDays"
+    },
+    "https_enabled": {
+     "n": "httpsEnabled"
+    },
+    "id": {
+     "n": "id"
+    },
+    "network_flow_logging_on": {
+     "n": "networkFlowLoggingOn"
+    },
+    "posture_identity_collection_on": {
+     "n": "postureIdentityCollectionOn"
+    },
+    "regional_routing_on": {
+     "n": "regionalRoutingOn"
+    },
+    "route_selection": {
+     "n": "routeSelection"
+    },
+    "users_approval_on": {
+     "n": "usersApprovalOn"
+    },
+    "users_role_allowed_to_join_external_tailnet": {
+     "n": "usersRoleAllowedToJoinExternalTailnet"
+    }
+   },
+   "token": "tailscale:index/tailnetSettings:TailnetSettings"
+  },
+  "tailscale_webhook": {
+   "f": {
+    "endpoint_url": {
+     "n": "endpointUrl"
+    },
+    "id": {
+     "n": "id"
+    },
+    "provider_type": {
+     "n": "providerType"
+    },
+    "secret": {
+     "n": "secret"
+    },
+    "subscriptions": {
+     "arr": true,
+     "n": "subscriptions"
+    }
+   },
+   "token": "tailscale:index/webhook:Webhook"
+  }
+ },
+ "source": "tailscale/tailscale",
+ "version": "0.30.0"
+}

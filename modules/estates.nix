@@ -26,6 +26,56 @@ let
       };
     };
 
+  # Any JSON value, from typed primitives (docs/schema-todo.md: no untyped type here).
+  jsonValue = types.nullOr (
+    types.oneOf [
+      types.bool
+      types.int
+      types.float
+      types.str
+      (types.listOf jsonValue)
+      (types.attrsOf jsonValue)
+    ]
+  )
+  // {
+    description = "JSON value";
+  };
+
+  # A tailnet policy file, by section (https://tailscale.com/kb/1337/policy-syntax).
+  # The rules themselves are free attrsets: Tailscale validates them at preview.
+  policyOptions =
+    let
+      rules =
+        description:
+        mkOption {
+          type = types.listOf (types.attrsOf jsonValue);
+          default = [ ];
+          inherit description;
+        };
+    in
+    {
+      tagOwners = mkOption {
+        type = types.attrsOf (types.listOf types.str);
+        default = { };
+        description = "tag:<name> -> who may apply it.";
+      };
+      groups = mkOption {
+        type = types.attrsOf (types.listOf types.str);
+        default = { };
+        description = "group:<name> -> its users.";
+      };
+      acls = rules "Access rules.";
+      grants = rules "Grants.";
+      ssh = rules "Tailscale SSH rules.";
+      nodeAttrs = rules "Attributes of nodes (funnel, app connectors, ...).";
+      tests = rules "Assertions on the access rules; a failing one fails the preview.";
+      extra = mkOption {
+        type = types.attrsOf jsonValue;
+        default = { };
+        description = "Top-level keys of the policy file that have no option here.";
+      };
+    };
+
   tailnetType =
     estate:
     types.submodule (
@@ -58,6 +108,47 @@ let
             type = types.nullOr types.str;
             default = null;
             description = "Guest id running the control server (headscale only).";
+          };
+          # What the control server holds for the tailnet, declared (tailscale only):
+          # the stack <estate>-tailnet (lib/tailnet.nix, docs/tailnet.md).
+          oauthClient = mkOption {
+            type = types.nullOr (
+              types.submodule {
+                options = {
+                  idRef = mkOption {
+                    type = types.str;
+                    description = "sops ref of the OAuth client's id.";
+                  };
+                  secretRef = mkOption {
+                    type = types.str;
+                    description = "sops ref of the OAuth client's secret.";
+                  };
+                };
+              }
+            );
+            default = null;
+            description = "The OAuth client the stack <estate>-tailnet applies with (scopes policy_file, dns, devices:core). Set: the tailnet is managed, and the stack exists. Null: nothing below may be declared.";
+          };
+          policy = mkOption {
+            type = types.nullOr (types.submodule { options = policyOptions; });
+            default = null;
+            description = "The tailnet's policy file, whole: what is not here is not in the tailnet after an apply. Null: not managed.";
+          };
+          machineTags = mkOption {
+            type = types.attrsOf (types.nonEmptyListOf types.str);
+            default = { };
+            example = {
+              web-1 = [ "tag:server" ];
+            };
+            description = "Machine (its name on the tailnet, without the suffix) -> all of its tags. A machine not listed is not managed.";
+          };
+          dns.splitNameservers = mkOption {
+            type = types.attrsOf (types.nonEmptyListOf types.str);
+            default = { };
+            example = {
+              "lab.example.org" = [ "192.0.2.53" ];
+            };
+            description = "Domain -> the nameservers (IP addresses) that resolve it and its subdomains. A domain not listed is not managed.";
           };
         };
       }
@@ -211,6 +302,82 @@ let
           assertion = zone == null || zone.owner == e.id;
           message = "${at "domains"}: zone \"${z}\" is owned by \"${if zone == null then "?" else zone.owner}\", not by estate \"${e.id}\"";
         };
+      managedTailnets = lib.attrNames (lib.filterAttrs (_: t: t.oauthClient != null) e.tailnets);
+      undeclared = w: field: value: why: {
+        assertion = value == { };
+        message = "${w}.${field}: ${lib.concatStringsSep ", " (lib.attrNames value)} declared, but it ${why}";
+      };
+      managedAsserts =
+        w: t:
+        let
+          off = "needs ${w}.oauthClient";
+          badTags = l: lib.filter (x: builtins.match "tag:[a-z0-9-]+" x == null) l;
+          used = lib.unique (lib.concatLists (lib.attrValues t.machineTags));
+          owners = lib.attrNames t.policy.tagOwners;
+          clash = lib.intersectLists (lib.attrNames policyOptions) (lib.attrNames t.policy.extra);
+          notNames = lib.filter (m: builtins.match "[a-z0-9-]+" m == null) (lib.attrNames t.machineTags);
+          notIps = lib.filter (a: builtins.match "[0-9.]+|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*" a == null) (
+            lib.concatLists (lib.attrValues t.dns.splitNameservers)
+          );
+          list = lib.concatStringsSep ", ";
+        in
+        lib.optionals (t.oauthClient == null) [
+          {
+            assertion = t.policy == null;
+            message = "${w}.policy: declared, but it ${off}";
+          }
+          (undeclared w "machineTags" t.machineTags off)
+          (undeclared w "dns.splitNameservers" t.dns.splitNameservers off)
+        ]
+        ++ lib.optionals (t.oauthClient != null) (
+          [
+            {
+              assertion = lib.length managedTailnets == 1;
+              message = "${at "tailnets"}: ${list managedTailnets} set oauthClient; an estate has one managed tailnet (the stack ${ename}-tailnet)";
+            }
+          ]
+          ++ lib.concatMap
+            (
+              f:
+              h.secretRefAssertions {
+                where = "${w}.oauthClient.${f}";
+                ids = ids.secretRef;
+                estate = ename;
+              } t.oauthClient.${f}
+            )
+            [
+              "idRef"
+              "secretRef"
+            ]
+        )
+        ++ [
+          {
+            assertion = badTags used == [ ];
+            message = "${w}.machineTags: ${list (badTags used)}: not tag:<name>";
+          }
+          {
+            assertion = notNames == [ ];
+            message = "${w}.machineTags: ${list notNames}: not a machine's name on the tailnet (without the suffix)";
+          }
+          {
+            assertion = notIps == [ ];
+            message = "${w}.dns.splitNameservers: ${list notIps}: not an IP address";
+          }
+        ]
+        ++ lib.optionals (t.policy != null) [
+          {
+            assertion = lib.subtractLists owners used == [ ];
+            message = "${w}.machineTags: ${list (lib.subtractLists owners used)}: not in policy.tagOwners";
+          }
+          {
+            assertion = badTags owners == [ ];
+            message = "${w}.policy.tagOwners: ${list (badTags owners)}: not tag:<name>";
+          }
+          {
+            assertion = clash == [ ];
+            message = "${w}.policy.extra: ${list clash}: has its own option";
+          }
+        ];
       tailnetAsserts = lib.concatLists (
         lib.mapAttrsToList (
           tn: t:
@@ -232,6 +399,7 @@ let
               (forbid "controlUrl")
               (forbid "server")
             ]
+            ++ managedAsserts w t
             ++ lib.optionals (t.apiKeyRef != null) (
               h.secretRefAssertions {
                 where = "${w}.apiKeyRef";
@@ -245,6 +413,10 @@ let
               (need "server")
               (forbid "suffix")
               (forbid "apiKeyRef")
+              (forbid "oauthClient")
+              (forbid "policy")
+              (undeclared w "machineTags" t.machineTags "is for a tailscale tailnet")
+              (undeclared w "dns.splitNameservers" t.dns.splitNameservers "is for a tailscale tailnet")
             ]
             ++ lib.optional (t.server != null) (
               h.refAssertion {

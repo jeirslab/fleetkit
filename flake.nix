@@ -126,6 +126,8 @@
           github = args: import ./lib/github.nix ({ inherit (nixpkgs) lib; } // args);
           # { fleet; estate; } -> the estate's Google Cloud API enablement.
           google = args: import ./lib/google.nix ({ inherit (nixpkgs) lib; } // args);
+          # { fleet; estate; } -> the estate's managed Tailscale tailnet.
+          tailnet = args: import ./lib/tailnet.nix ({ inherit (nixpkgs) lib; } // args);
         };
         # Pulumi YAML programs (builtins.toJSON into Pulumi.yaml) through
         # Pulumi's terraform-provider bridge at the pinned provider versions;
@@ -175,6 +177,24 @@
             inherit (nixpkgs) lib;
             tf = import ./lib/google.nix ({ inherit (nixpkgs) lib; } // args);
             project = "${args.estate}-google";
+          };
+        # { fleet; estate; adopt ? false; } -> the estate's managed Tailscale
+        # tailnet (policy, machine tags, split DNS; docs/tailnet.md) as a Pulumi
+        # program, the stack <estate>-tailnet. Refused when it has none.
+        mkTailnetPulumi =
+          {
+            fleet,
+            estate,
+            adopt ? false,
+          }:
+          import ./lib/pulumi.nix {
+            inherit (nixpkgs) lib;
+            tf = import ./lib/tailnet.nix {
+              inherit (nixpkgs) lib;
+              inherit fleet estate;
+            };
+            project = "${estate}-tailnet";
+            adopt = nixpkgs.lib.optionalAttrs adopt adoptRules.tailscale;
           };
         # The same two stages under their Terraform-era names: tests written
         # against unstable (tests/github.sh, tests/terraform.sh) read these.
