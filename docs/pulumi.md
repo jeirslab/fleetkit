@@ -505,15 +505,22 @@ On the command line SIGINT, SIGTERM and SIGHUP are that cancel (`deploy`,
 `preview`, `adopt`): the run ends through its cleanup instead of dying where
 it stands, and prints what was done.
 
-`PULUMI_CONFIG_PASSPHRASE(_FILE)` encrypts Pulumi's secrets in state. When
-neither is set, the stack's backend can declare where the passphrase is:
+`PULUMI_CONFIG_PASSPHRASE(_FILE)` encrypts Pulumi's secrets in state. Each
+stack's backend can declare where its own passphrase is, so one run can read
+stacks with different passphrases (`adopt` reads every stack of the estate):
 `fleet.backends.<b>.passphraseRef = "sops:<estate>/<file>#<key>"` (any backend
 type). The runner decrypts it with sops (`backends.env_for`, the same path and
 secret roots as `connRef`) into a 0600 file in a 0700 temporary directory
 (under `$XDG_RUNTIME_DIR` when set), passes only the path as
 `PULUMI_CONFIG_PASSPHRASE_FILE`, registers the value for redaction, and
-removes the directory when the process ends. An environment passphrase wins.
-With neither, the run is refused. `SOPS_AGE_KEY_FILE` decrypts the model's. `pulumi-bin`, `colmena`, `sops` and
+removes the directory when the process ends. The declared passphrase wins
+and the environment's is then not passed on to Pulumi. The environment's is
+the fallback for stacks whose backend declares none, and for a declared one
+this machine cannot decrypt (an `infra passphrase` event says so): an
+operator whose age key does not open the deploy server's copy sets
+`PULUMI_CONFIG_PASSPHRASE_FILE` to that stack's passphrase, and every other
+stack still gets its own. With neither, the
+run is refused. `SOPS_AGE_KEY_FILE` decrypts the model's. `pulumi-bin`, `colmena`, `sops` and
 `git` come with the package; `nix` is the host's.
 
 ### Where sops files are looked up (`render.secret_roots`)

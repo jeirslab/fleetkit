@@ -56,7 +56,7 @@ let
         };
         # local
         path = nullable types.str "local: state directory, relative to the deploy runner's state directory (default pulumi-state).";
-        passphraseRef = nullable sopsRef "Any type: sops ref of the passphrase of the Pulumi stacks on this backend (PULUMI_CONFIG_PASSPHRASE). The deploy runner decrypts it at run time into a temporary file (PULUMI_CONFIG_PASSPHRASE_FILE) when the runner's environment sets no passphrase.";
+        passphraseRef = nullable sopsRef "Any type: sops ref of the passphrase of the Pulumi stacks on this backend (PULUMI_CONFIG_PASSPHRASE). The runner decrypts it at run time into a temporary file (PULUMI_CONFIG_PASSPHRASE_FILE) for every stack on this backend; it wins over a passphrase in the environment, which stays the fallback for backends that declare none.";
         # pg
         schemaPrefix = nullable types.str "pg: state schema prefix.";
         connRef = nullable sopsRef "pg: sops ref of the connection string.";
