@@ -73,12 +73,26 @@ def env_for(s: Settings, stack: str, backend: dict[str, Any] | None, ev: Emitter
             st: dict[str, Any] | None = None) -> dict[str, str]:
     """`st`: the stack as evaluated, for the secret roots its flake declares."""
     env = s.base_env()
-    if s.passphrase is not None:
+    declared = None
+    if backend is not None and backend.get("passphraseSecret"):
+        # The stack's own passphrase (fleet.backends.<b>.passphraseRef) wins over
+        # the environment's: one run may read stacks with different passphrases
+        # (adopt reads every stack of the estate). The environment's stays the
+        # fallback where this machine cannot decrypt the declared one.
+        try:
+            declared = _sops(s, backend["passphraseSecret"], ev, st)
+        except RenderError as e:
+            if s.passphrase is None:
+                raise
+            ev.emit("infra", "passphrase", stack=stack, source="environment",
+                    reason=f"declared passphrase not readable here: {str(e)[:200]}")
+    if declared is not None:
+        # Decrypted into a temporary file; infra.OwnedPulumi drops any outer
+        # PULUMI_CONFIG_PASSPHRASE, which Pulumi would take before the file.
+        env.pop("PULUMI_CONFIG_PASSPHRASE", None)
+        env["PULUMI_CONFIG_PASSPHRASE_FILE"] = _passphrase_file(declared)
+    elif s.passphrase is not None:
         ev.secret(s.passphrase)
-    elif backend is not None and backend.get("passphraseSecret"):
-        # No passphrase in the runner's environment: the one the model declares
-        # (fleet.backends.<b>.passphraseRef), decrypted now into a temporary file.
-        env["PULUMI_CONFIG_PASSPHRASE_FILE"] = _passphrase_file(_sops(s, backend["passphraseSecret"], ev, st))
     else:
         raise RenderError(
             f"stack {stack}: no Pulumi passphrase. Set PULUMI_CONFIG_PASSPHRASE (or _FILE), or declare "

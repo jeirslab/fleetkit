@@ -101,7 +101,7 @@ let
       passphraseSecret = mkOption {
         type = types.nullOr sopsValue;
         default = null;
-        description = "Where the stack passphrase is (fleet.backends.<b>.passphraseRef), when the runner's environment has none.";
+        description = "Where the stack passphrase is (fleet.backends.<b>.passphraseRef); it wins over a passphrase in the runner's environment, which is the fallback.";
       };
     };
   };
