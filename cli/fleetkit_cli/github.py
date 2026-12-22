@@ -93,7 +93,8 @@ class GitHub:
 
     def checks(self, repo: str, sha: str) -> dict[str, str]:
         """Check-run name ("workflow / job" for a GitHub Actions job, so two
-        workflows may share a job name; any other app's run keeps its own name) or status
+        workflows may share a job name; a bare job name also resolves while only one
+        workflow has it; any other app's run keeps its own name) or status
         context -> its outcome on `sha`. Per app the newest run of a name
         counts; when apps disagree the worst wins, so a later green run
         elsewhere does not hide a red one."""
@@ -103,27 +104,43 @@ class GitHub:
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
         # check suite -> workflow name: a check run does not carry its workflow.
-        wf = {r["check_suite_id"]: r["name"] for r in
-              (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100") or {}).get("workflow_runs") or []}
-        newest: dict[tuple[str, str], dict[str, Any]] = {}
+        # Needs actions:read; without it names stay bare, as before this lookup.
+        wf: dict[int, str] = {}
+        try:
+            wpage = 1
+            while True:
+                got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
+                wf.update({r["check_suite_id"]: r["name"] for r in got})
+                if len(got) < 100:
+                    break
+                wpage += 1
+        except GitHubError:
+            wf = {}
+        newest: dict[tuple[str, str], tuple[dict[str, Any], str | None]] = {}
         page = 1
         while True:
             got = (self._req("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}") or {})
             runs = got.get("check_runs") or []
             for c in runs:
-                name = c["name"]
                 w = wf.get((c.get("check_suite") or {}).get("id"))
-                k = ((c.get("app") or {}).get("slug", ""), f"{w} / {name}" if w else name)
-                if k not in newest or c["id"] > newest[k]["id"]:
-                    newest[k] = c
+                k = ((c.get("app") or {}).get("slug", ""), f"{w} / {c['name']}" if w else c["name"])
+                if k not in newest or c["id"] > newest[k][0]["id"]:
+                    newest[k] = (c, c["name"] if w else None)
             if len(runs) < 100:
                 break
             page += 1
+        # A workflow job is also reported by its bare name while only one workflow
+        # has that name (cutover for configs that still list bare names).
+        count: dict[str, int] = {}
+        for _, bare in newest.values():
+            if bare:
+                count[bare] = count.get(bare, 0) + 1
         ok = ("success", "neutral", "skipped")
-        for (_, name), c in sorted(newest.items()):
+        for (_, name), (c, bare) in sorted(newest.items()):
             v = c.get("conclusion") or c.get("status") or "pending"
-            if out.get(name) in ok or name not in out:
-                out[name] = v
+            for n in (name, bare if bare and count[bare] == 1 else None):
+                if n and (out.get(n) in ok or n not in out):
+                    out[n] = v
         return out
 
     def fast_forward(self, repo: str, branch: str, sha: str) -> None:

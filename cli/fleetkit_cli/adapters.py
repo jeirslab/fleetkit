@@ -4,7 +4,7 @@ the environment. stdlib only.
   FLEETKIT_GITHUB_REPO        owner/name: the one repository the server runs (required)
   FLEETKIT_STABLE_BRANCH      the last verified commit (default stable)
   FLEETKIT_REQUIRED_CHECKS    check names a merged PR's head must have green: "<workflow> / <job>" for
-                              a GitHub Actions job, a status context or other app's check by its name
+                              a GitHub Actions job (the bare job name too while one workflow has it), or a status context / other app's check by its name
   FLEETKIT_TRUSTED_BOTS       GitHub logins (an estate's App bot) whose GitHub-verified direct
                               commits to the deploy branch pass the guard without a pull request,
                               when every file they change matches FLEETKIT_TRUSTED_PATHS (fnmatch;
