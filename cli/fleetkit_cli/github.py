@@ -92,7 +92,8 @@ class GitHub:
                 "files": files if len(files) < 300 else None}
 
     def checks(self, repo: str, sha: str) -> dict[str, str]:
-        """Check-run name (a job's own name, not "workflow / job") or status
+        """Check-run name ("workflow / job" for a GitHub Actions job, so two
+        workflows may share a job name; any other app's run keeps its own name) or status
         context -> its outcome on `sha`. Per app the newest run of a name
         counts; when apps disagree the worst wins, so a later green run
         elsewhere does not hide a red one."""
@@ -101,13 +102,18 @@ class GitHub:
         st = self._req("GET", f"/repos/{repo}/commits/{sha}/status?per_page=100") or {}
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
+        # check suite -> workflow name: a check run does not carry its workflow.
+        wf = {r["check_suite_id"]: r["name"] for r in
+              (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100") or {}).get("workflow_runs") or []}
         newest: dict[tuple[str, str], dict[str, Any]] = {}
         page = 1
         while True:
             got = (self._req("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}") or {})
             runs = got.get("check_runs") or []
             for c in runs:
-                k = ((c.get("app") or {}).get("slug", ""), c["name"])
+                name = c["name"]
+                w = wf.get((c.get("check_suite") or {}).get("id"))
+                k = ((c.get("app") or {}).get("slug", ""), f"{w} / {name}" if w else name)
                 if k not in newest or c["id"] > newest[k]["id"]:
                     newest[k] = c
             if len(runs) < 100:
