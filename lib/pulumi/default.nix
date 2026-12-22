@@ -5,10 +5,11 @@
 #     secretRoots: directories besides the estate repo where the runner looks
 #     up every stack's sops files (a tenant's source: a flake input). The same
 #     as the module option `secretRoots`; each stack carries the list.
-#   fromModel { estate; github ? false; google ? false; adopt ? true; }
+#   fromModel { estate; github ? false; google ? false; tailnet ? false; adopt ? true; }
 #     -> a module: the stack <estate>-guests (or <estate>-github, or
 #        <estate>-google for the Google add-on: no stack at all while the
-#        estate has not switched it on) rendered from the model, with its
+#        estate has not switched it on; or <estate>-tailnet for its managed
+#        Tailscale tailnet, likewise) rendered from the model, with its
 #        backend from fleet.backends. adopt: each
 #        resource's `adopt` (the id of the existing resource it describes) is
 #        computed from the model. The ids are data beside the program
@@ -53,17 +54,23 @@ let
       estate,
       github ? false,
       google ? false,
+      tailnet ? false,
       adopt ? true,
     }:
     { fleet, ... }:
     let
       e = fleet.estates.${estate};
-      # A Google stack of an estate that has not switched the add-on on is no
-      # stack: the module is empty (the render, which refuses, is not evaluated).
-      off = google && !(e.addons.google.enable or false);
+      # A Google stack of an estate that has not switched the add-on on, or a
+      # tailnet stack of one with no managed tailnet, is no stack: the module is
+      # empty (the render, which refuses, is not evaluated).
+      off =
+        (google && !(e.addons.google.enable or false))
+        || (tailnet && !(lib.any (t: t.oauthClient or null != null) (lib.attrValues (e.tailnets or { }))));
       p =
         if google then
           self.lib.mkGooglePulumi { inherit fleet estate; }
+        else if tailnet then
+          self.lib.mkTailnetPulumi { inherit fleet estate adopt; }
         else if github then
           self.lib.mkGithubPulumi { inherit fleet estate adopt; }
         else
@@ -76,7 +83,7 @@ let
         inherit estate;
         inherit (p) packages variables outputs;
         inherit (p) resources;
-        needs = lib.mkIf (!github && !google) ansible.needs;
+        needs = lib.mkIf (!github && !google && !tailnet) ansible.needs;
         backend = lib.mkIf (backendId != null) (
           import ./backend.nix { inherit lib fleet estate; } {
             id = backendId;

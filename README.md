@@ -47,6 +47,8 @@ outputs = { fleetkit, xgcs, ... }: {
   playbooks against the estate's guests in its guests stack, through the
   pinned `ansible/ansible` provider; see `docs/addons.md`. The `google` add-on enables Google Cloud APIs on an estate's
   projects (`hashicorp/google`, its own stack `<estate>-google`).
+- A Tailscale tailnet's policy, machine tags and split DNS (`tailnets.<t>.oauthClient`, stack
+  `<estate>-tailnet`); see `docs/tailnet.md`.
 - `docs/` the model's decisions: `guest-model.md`, `guest-provider-map.md`,
   `deploy.md`, `tenants.md`, `addons.md`, `schema-todo.md` (the inventory of
   untyped blocks).

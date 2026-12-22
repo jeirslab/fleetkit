@@ -98,6 +98,10 @@ bash tests/addons.sh >&2 || fidelity=fail
 # that switches it on, each bad declaration of tests/cases-google.json refused
 # (tests/google.sh).
 bash tests/google.sh >&2 || fidelity=fail
+# The managed Tailscale tailnet (tailnets.<t>.oauthClient): policy, machine tags
+# and split DNS, the stack <estate>-tailnet only for an estate that has one
+# (tests/tailnet.sh).
+bash tests/tailnet.sh >&2 || fidelity=fail
 # NixOS-module add-ons (addons/nix, nixosModules.addons): off changes nothing,
 # on renders services.tailscale, the cert unit and timer, the Headscale settings.
 bash tests/nix-addons.sh >&2 || fidelity=fail

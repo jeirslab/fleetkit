@@ -1,0 +1,13 @@
+{
+  "negative": [
+    { "name": "no-client", "expect": "tailnets\\.main\\.policy: declared, but it needs", "module": "oauthClient = lib.mkForce null;" },
+    { "name": "client-undeclared", "expect": "oauthClient\\.idRef", "module": "oauthClient.idRef = lib.mkForce \"sops:ts/net#nope\";" },
+    { "name": "tag-not-owned", "expect": "machineTags: tag:other: not in policy\\.tagOwners", "module": "machineTags.web-2 = [ \"tag:other\" ];" },
+    { "name": "tag-form", "expect": "machineTags: server: not tag:<name>", "module": "machineTags.web-2 = [ \"server\" ];" },
+    { "name": "machine-full-name", "expect": "machineTags: web-2\\.example\\.ts\\.net: not a machine's name", "module": "machineTags.\"web-2.example.ts.net\" = [ \"tag:server\" ];" },
+    { "name": "nameserver-name", "expect": "splitNameservers: dns\\.example\\.org: not an IP address", "module": "dns.splitNameservers.\"x.example.org\" = [ \"dns.example.org\" ];" },
+    { "name": "extra-has-option", "expect": "policy\\.extra: acls: has its own option", "module": "policy.extra.acls = [ ];" },
+    { "name": "unknown-section", "expect": "policy\\.aclz. does not exist", "module": "policy.aclz = [ ];" }
+  ],
+  "second": { "expect": "tailnets: main, two set oauthClient; an estate has one managed tailnet" }
+}

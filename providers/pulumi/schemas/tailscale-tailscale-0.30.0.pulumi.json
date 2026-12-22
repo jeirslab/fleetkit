@@ -1,0 +1,2727 @@
+{
+  "name": "tailscale",
+  "version": "0.30.0",
+  "description": "A Pulumi provider dynamically bridged from tailscale.",
+  "attribution": "This Pulumi package is based on the [`tailscale` Terraform Provider](https://github.com/tailscale/terraform-provider-tailscale).",
+  "repository": "https://github.com/tailscale/terraform-provider-tailscale",
+  "publisher": "tailscale",
+  "meta": {
+    "moduleFormat": "(.*)(?:/[^/]*)"
+  },
+  "language": {
+    "csharp": {
+      "compatibility": "tfbridge20",
+      "liftSingleValueMethodReturns": true,
+      "respectSchemaVersion": true
+    },
+    "go": {
+      "importBasePath": "github.com/pulumi/pulumi-terraform-provider/sdks/go/tailscale/tailscale",
+      "rootPackageName": "tailscale",
+      "liftSingleValueMethodReturns": true,
+      "generateExtraInputTypes": true,
+      "respectSchemaVersion": true
+    },
+    "java": {
+      "basePackage": "",
+      "buildFiles": "",
+      "gradleNexusPublishPluginVersion": "",
+      "gradleTest": ""
+    },
+    "nodejs": {
+      "packageDescription": "A Pulumi provider dynamically bridged from tailscale.",
+      "readme": "> This provider is a derived work of the [Terraform Provider](https://github.com/tailscale/terraform-provider-tailscale)\n> distributed under [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). If you encounter a bug or missing feature,\n> please consult the source [`terraform-provider-tailscale` repo](https://github.com/tailscale/terraform-provider-tailscale/issues).",
+      "compatibility": "tfbridge20",
+      "disableUnionOutputTypes": true,
+      "liftSingleValueMethodReturns": true,
+      "respectSchemaVersion": true
+    },
+    "python": {
+      "readme": "> This provider is a derived work of the [Terraform Provider](https://github.com/tailscale/terraform-provider-tailscale)\n> distributed under [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/). If you encounter a bug or missing feature,\n> please consult the source [`terraform-provider-tailscale` repo](https://github.com/tailscale/terraform-provider-tailscale/issues).",
+      "compatibility": "tfbridge20",
+      "respectSchemaVersion": true,
+      "pyproject": {
+        "enabled": true
+      }
+    }
+  },
+  "config": {
+    "variables": {
+      "apiKey": {
+        "type": "string",
+        "description": "The API key to use for authenticating requests to the API. Can be set via the TAILSCALE_API_KEY environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the API key. Conflicts with 'oauth_client_id' and 'oauth_client_secret'.",
+        "secret": true
+      },
+      "audience": {
+        "type": "string",
+        "description": "The OIDC audience to request when discovering an identity token from the runtime (GitHub Actions, AWS, or GCP) for workload identity federation. Can be set via the TAILSCALE_AUDIENCE environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the audience. Requires 'oauth_client_id'. Conflicts with 'api_key', 'oauth_client_secret', 'identity_token', and 'identity_token_environment_variable_name'."
+      },
+      "baseUrl": {
+        "type": "string",
+        "description": "The base URL of the Tailscale API. Defaults to https://api.tailscale.com. Can be set via the TAILSCALE_BASE_URL environment variable."
+      },
+      "identityToken": {
+        "type": "string",
+        "description": "The jwt identity token to exchange for a Tailscale API token when using a federated identity. Can be set via the TAILSCALE_IDENTITY_TOKEN environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the identity token. Conflicts with 'api_key', 'oauth_client_secret', and 'identity_token_environment_variable_name'.",
+        "secret": true
+      },
+      "identityTokenEnvironmentVariableName": {
+        "type": "string",
+        "description": "The name of an environment variable to read the identity token from. This is useful when the identity token is provided by an external system (such as Terraform Cloud workload identity) in an environment variable you do not control. If the resolved value of the environment variable starts with 'file:' then it is treated as a path to a file on disk that contains identity token. Conflicts with 'identity_token'."
+      },
+      "oauthClientId": {
+        "type": "string",
+        "description": "The OAuth application or federated identity's ID when using OAuth client credentials or workload identity federation. Can be set via the TAILSCALE_OAUTH_CLIENT_ID environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client ID. Either 'oauth_client_secret' or 'identity_token' must be set alongside 'oauth_client_id'. Conflicts with 'api_key'."
+      },
+      "oauthClientSecret": {
+        "type": "string",
+        "description": "The OAuth application's secret when using OAuth client credentials. Can be set via the TAILSCALE_OAUTH_CLIENT_SECRET environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client secret. Conflicts with 'api_key' and 'identity_token'.",
+        "secret": true
+      },
+      "scopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The OAuth 2.0 scopes to request when generating the access token using the supplied OAuth client credentials. See https://tailscale.com/kb/1623/trust-credentials#scopes for available scopes. Only valid when both 'oauth_client_id' and 'oauth_client_secret', or both are set."
+      },
+      "tailnet": {
+        "type": "string",
+        "description": "The tailnet ID. Tailnets created before Oct 2025 can still use the legacy ID, but the Tailnet ID is the preferred identifier. Can be set via the TAILSCALE_TAILNET environment variable. Default is the tailnet that owns API credentials passed to the provider."
+      },
+      "userAgent": {
+        "type": "string",
+        "description": "User-Agent header for API requests."
+      }
+    }
+  },
+  "types": {
+    "tailscale:index/ContactsAccount:ContactsAccount": {
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Email address to send communications to\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "email"
+      ]
+    },
+    "tailscale:index/ContactsSecurity:ContactsSecurity": {
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Email address to send communications to\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "email"
+      ]
+    },
+    "tailscale:index/ContactsSupport:ContactsSupport": {
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Email address to send communications to\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "email"
+      ]
+    },
+    "tailscale:index/DnsConfigurationNameserver:DnsConfigurationNameserver": {
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "The nameserver's IPv4 or IPv6 address\n"
+        },
+        "useWithExitNode": {
+          "type": "boolean",
+          "description": "This nameserver will continue to be used when an exit node is selected (requires Tailscale v1.88.1 or later). Defaults to false.\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "address"
+      ],
+      "language": {
+        "nodejs": {
+          "requiredOutputs": [
+            "address",
+            "useWithExitNode"
+          ]
+        }
+      }
+    },
+    "tailscale:index/DnsConfigurationSplitDn:DnsConfigurationSplitDn": {
+      "properties": {
+        "domain": {
+          "type": "string",
+          "description": "The nameservers will be used only for this domain.\n"
+        },
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/DnsConfigurationSplitDnNameserver:DnsConfigurationSplitDnNameserver"
+          },
+          "description": "Set the nameservers used by devices on your network to resolve DNS queries.\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "domain"
+      ]
+    },
+    "tailscale:index/DnsConfigurationSplitDnNameserver:DnsConfigurationSplitDnNameserver": {
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "The nameserver's IPv4 or IPv6 address.\n"
+        },
+        "useWithExitNode": {
+          "type": "boolean",
+          "description": "This nameserver will continue to be used when an exit node is selected (requires Tailscale v1.88.1 or later). Defaults to false.\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "address"
+      ],
+      "language": {
+        "nodejs": {
+          "requiredOutputs": [
+            "address",
+            "useWithExitNode"
+          ]
+        }
+      }
+    },
+    "tailscale:index/getDevicesDevice:getDevicesDevice": {
+      "properties": {
+        "addresses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The list of device's IPs\n"
+        },
+        "authorized": {
+          "type": "boolean",
+          "description": "Whether the device is authorized to access the tailnet\n"
+        },
+        "blocksIncomingConnections": {
+          "type": "boolean",
+          "description": "Whether the device blocks incoming connections\n"
+        },
+        "clientVersion": {
+          "type": "string",
+          "description": "The Tailscale client version running on the device\n"
+        },
+        "created": {
+          "type": "string",
+          "description": "The creation time of the device\n"
+        },
+        "expires": {
+          "type": "string",
+          "description": "The expiry time of the device's key\n"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "The short hostname of the device\n"
+        },
+        "id": {
+          "type": "string",
+          "description": "The ID of this resource.\n"
+        },
+        "isExternal": {
+          "type": "boolean",
+          "description": "Whether the device is marked as external\n"
+        },
+        "keyExpiryDisabled": {
+          "type": "boolean",
+          "description": "Whether the device's key expiry is disabled\n"
+        },
+        "lastSeen": {
+          "type": "string",
+          "description": "The last seen time of the device\n"
+        },
+        "machineKey": {
+          "type": "string",
+          "description": "The machine key of the device\n"
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the device (e.g. `hostname.domain.ts.net`)\n"
+        },
+        "nodeId": {
+          "type": "string",
+          "description": "The preferred indentifier for a device.\n"
+        },
+        "nodeKey": {
+          "type": "string",
+          "description": "The node key of the device\n"
+        },
+        "os": {
+          "type": "string",
+          "description": "The operating system of the device\n"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tags applied to the device\n"
+        },
+        "tailnetLockError": {
+          "type": "string",
+          "description": "The tailnet lock error for the device, if any\n"
+        },
+        "tailnetLockKey": {
+          "type": "string",
+          "description": "The tailnet lock key for the device, if any\n"
+        },
+        "updateAvailable": {
+          "type": "boolean",
+          "description": "Whether an update is available for the device\n"
+        },
+        "user": {
+          "type": "string",
+          "description": "The user associated with the device\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "addresses",
+        "authorized",
+        "blocksIncomingConnections",
+        "clientVersion",
+        "created",
+        "expires",
+        "hostname",
+        "id",
+        "isExternal",
+        "keyExpiryDisabled",
+        "lastSeen",
+        "machineKey",
+        "name",
+        "nodeId",
+        "nodeKey",
+        "os",
+        "tags",
+        "tailnetLockError",
+        "tailnetLockKey",
+        "updateAvailable",
+        "user"
+      ],
+      "language": {
+        "nodejs": {
+          "requiredInputs": []
+        }
+      }
+    },
+    "tailscale:index/getDevicesFilter:getDevicesFilter": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name must be a top-level device property, e.g. isEphemeral, tags, hostname, etc.\n"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The list of values to filter for. Values are matched as exact matches.\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "name",
+        "values"
+      ]
+    },
+    "tailscale:index/getUsersUser:getUsersUser": {
+      "properties": {
+        "created": {
+          "type": "string",
+          "description": "The time the user joined their tailnet.\n"
+        },
+        "currentlyConnected": {
+          "type": "boolean",
+          "description": "true when the user has a node currently connected to the control server.\n"
+        },
+        "deviceCount": {
+          "type": "number",
+          "description": "Number of devices the user owns.\n"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The name of the user.\n"
+        },
+        "id": {
+          "type": "string",
+          "description": "The unique identifier for the user.\n"
+        },
+        "lastSeen": {
+          "type": "string",
+          "description": "The later of either: a) The last time any of the user's nodes were connected to the network or b) The last time the user authenticated to any tailscale service, including the admin panel.\n"
+        },
+        "loginName": {
+          "type": "string",
+          "description": "The emailish login name of the user.\n"
+        },
+        "profilePicUrl": {
+          "type": "string",
+          "description": "The profile pic URL for the user.\n"
+        },
+        "role": {
+          "type": "string",
+          "description": "The role of the user.\n"
+        },
+        "status": {
+          "type": "string",
+          "description": "The status of the user.\n"
+        },
+        "tailnetId": {
+          "type": "string",
+          "description": "The tailnet that owns the user.\n"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of relation this user has to the tailnet associated with the request.\n"
+        }
+      },
+      "type": "object",
+      "required": [
+        "created",
+        "currentlyConnected",
+        "deviceCount",
+        "displayName",
+        "id",
+        "lastSeen",
+        "loginName",
+        "profilePicUrl",
+        "role",
+        "status",
+        "tailnetId",
+        "type"
+      ],
+      "language": {
+        "nodejs": {
+          "requiredInputs": []
+        }
+      }
+    }
+  },
+  "provider": {
+    "description": "The provider type for the tailscale package. By default, resources use package-wide configuration\nsettings, however an explicit `Provider` instance may be created and passed during resource\nconstruction to achieve fine-grained programmatic control over provider settings. See the\n[documentation](https://www.pulumi.com/docs/reference/programming-model/#providers) for more information.\n",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "description": "The API key to use for authenticating requests to the API. Can be set via the TAILSCALE_API_KEY environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the API key. Conflicts with 'oauth_client_id' and 'oauth_client_secret'.",
+        "secret": true
+      },
+      "audience": {
+        "type": "string",
+        "description": "The OIDC audience to request when discovering an identity token from the runtime (GitHub Actions, AWS, or GCP) for workload identity federation. Can be set via the TAILSCALE_AUDIENCE environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the audience. Requires 'oauth_client_id'. Conflicts with 'api_key', 'oauth_client_secret', 'identity_token', and 'identity_token_environment_variable_name'."
+      },
+      "baseUrl": {
+        "type": "string",
+        "description": "The base URL of the Tailscale API. Defaults to https://api.tailscale.com. Can be set via the TAILSCALE_BASE_URL environment variable."
+      },
+      "identityToken": {
+        "type": "string",
+        "description": "The jwt identity token to exchange for a Tailscale API token when using a federated identity. Can be set via the TAILSCALE_IDENTITY_TOKEN environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the identity token. Conflicts with 'api_key', 'oauth_client_secret', and 'identity_token_environment_variable_name'.",
+        "secret": true
+      },
+      "identityTokenEnvironmentVariableName": {
+        "type": "string",
+        "description": "The name of an environment variable to read the identity token from. This is useful when the identity token is provided by an external system (such as Terraform Cloud workload identity) in an environment variable you do not control. If the resolved value of the environment variable starts with 'file:' then it is treated as a path to a file on disk that contains identity token. Conflicts with 'identity_token'."
+      },
+      "oauthClientId": {
+        "type": "string",
+        "description": "The OAuth application or federated identity's ID when using OAuth client credentials or workload identity federation. Can be set via the TAILSCALE_OAUTH_CLIENT_ID environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client ID. Either 'oauth_client_secret' or 'identity_token' must be set alongside 'oauth_client_id'. Conflicts with 'api_key'."
+      },
+      "oauthClientSecret": {
+        "type": "string",
+        "description": "The OAuth application's secret when using OAuth client credentials. Can be set via the TAILSCALE_OAUTH_CLIENT_SECRET environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client secret. Conflicts with 'api_key' and 'identity_token'.",
+        "secret": true
+      },
+      "scopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The OAuth 2.0 scopes to request when generating the access token using the supplied OAuth client credentials. See https://tailscale.com/kb/1623/trust-credentials#scopes for available scopes. Only valid when both 'oauth_client_id' and 'oauth_client_secret', or both are set."
+      },
+      "tailnet": {
+        "type": "string",
+        "description": "The tailnet ID. Tailnets created before Oct 2025 can still use the legacy ID, but the Tailnet ID is the preferred identifier. Can be set via the TAILSCALE_TAILNET environment variable. Default is the tailnet that owns API credentials passed to the provider."
+      },
+      "userAgent": {
+        "type": "string",
+        "description": "User-Agent header for API requests."
+      }
+    },
+    "inputProperties": {
+      "apiKey": {
+        "type": "string",
+        "description": "The API key to use for authenticating requests to the API. Can be set via the TAILSCALE_API_KEY environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the API key. Conflicts with 'oauth_client_id' and 'oauth_client_secret'.",
+        "secret": true
+      },
+      "audience": {
+        "type": "string",
+        "description": "The OIDC audience to request when discovering an identity token from the runtime (GitHub Actions, AWS, or GCP) for workload identity federation. Can be set via the TAILSCALE_AUDIENCE environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the audience. Requires 'oauth_client_id'. Conflicts with 'api_key', 'oauth_client_secret', 'identity_token', and 'identity_token_environment_variable_name'."
+      },
+      "baseUrl": {
+        "type": "string",
+        "description": "The base URL of the Tailscale API. Defaults to https://api.tailscale.com. Can be set via the TAILSCALE_BASE_URL environment variable."
+      },
+      "identityToken": {
+        "type": "string",
+        "description": "The jwt identity token to exchange for a Tailscale API token when using a federated identity. Can be set via the TAILSCALE_IDENTITY_TOKEN environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the identity token. Conflicts with 'api_key', 'oauth_client_secret', and 'identity_token_environment_variable_name'.",
+        "secret": true
+      },
+      "identityTokenEnvironmentVariableName": {
+        "type": "string",
+        "description": "The name of an environment variable to read the identity token from. This is useful when the identity token is provided by an external system (such as Terraform Cloud workload identity) in an environment variable you do not control. If the resolved value of the environment variable starts with 'file:' then it is treated as a path to a file on disk that contains identity token. Conflicts with 'identity_token'."
+      },
+      "oauthClientId": {
+        "type": "string",
+        "description": "The OAuth application or federated identity's ID when using OAuth client credentials or workload identity federation. Can be set via the TAILSCALE_OAUTH_CLIENT_ID environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client ID. Either 'oauth_client_secret' or 'identity_token' must be set alongside 'oauth_client_id'. Conflicts with 'api_key'."
+      },
+      "oauthClientSecret": {
+        "type": "string",
+        "description": "The OAuth application's secret when using OAuth client credentials. Can be set via the TAILSCALE_OAUTH_CLIENT_SECRET environment variable. If the value starts with 'file:' then it is treated as a path to a file on disk that contains the client secret. Conflicts with 'api_key' and 'identity_token'.",
+        "secret": true
+      },
+      "scopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The OAuth 2.0 scopes to request when generating the access token using the supplied OAuth client credentials. See https://tailscale.com/kb/1623/trust-credentials#scopes for available scopes. Only valid when both 'oauth_client_id' and 'oauth_client_secret', or both are set."
+      },
+      "tailnet": {
+        "type": "string",
+        "description": "The tailnet ID. Tailnets created before Oct 2025 can still use the legacy ID, but the Tailnet ID is the preferred identifier. Can be set via the TAILSCALE_TAILNET environment variable. Default is the tailnet that owns API credentials passed to the provider."
+      },
+      "userAgent": {
+        "type": "string",
+        "description": "User-Agent header for API requests."
+      }
+    },
+    "methods": {
+      "terraformConfig": "pulumi:providers:tailscale/terraformConfig"
+    }
+  },
+  "resources": {
+    "tailscale:index/acl:Acl": {
+      "properties": {
+        "acl": {
+          "type": "string",
+          "description": "The policy that defines which devices and users are allowed to connect in your network. Can be either a JSON or a HuJSON string."
+        },
+        "overwriteExistingContent": {
+          "type": "boolean",
+          "description": "If true, will skip requirement to import acl before allowing changes. Be careful, can cause the policy file to be overwritten"
+        },
+        "resetAclOnDestroy": {
+          "type": "boolean",
+          "description": "If true, will reset the policy file for the Tailnet to the default when this resource is destroyed"
+        }
+      },
+      "required": [
+        "acl"
+      ],
+      "inputProperties": {
+        "acl": {
+          "type": "string",
+          "description": "The policy that defines which devices and users are allowed to connect in your network. Can be either a JSON or a HuJSON string."
+        },
+        "overwriteExistingContent": {
+          "type": "boolean",
+          "description": "If true, will skip requirement to import acl before allowing changes. Be careful, can cause the policy file to be overwritten"
+        },
+        "resetAclOnDestroy": {
+          "type": "boolean",
+          "description": "If true, will reset the policy file for the Tailnet to the default when this resource is destroyed"
+        }
+      },
+      "requiredInputs": [
+        "acl"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering Acl resources.\n",
+        "properties": {
+          "acl": {
+            "type": "string",
+            "description": "The policy that defines which devices and users are allowed to connect in your network. Can be either a JSON or a HuJSON string."
+          },
+          "overwriteExistingContent": {
+            "type": "boolean",
+            "description": "If true, will skip requirement to import acl before allowing changes. Be careful, can cause the policy file to be overwritten"
+          },
+          "resetAclOnDestroy": {
+            "type": "boolean",
+            "description": "If true, will reset the policy file for the Tailnet to the default when this resource is destroyed"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/awsExternalId:AwsExternalId": {
+      "properties": {
+        "externalId": {
+          "type": "string",
+          "description": "The External ID that Tailscale will supply when assuming your role. You must reference this in your IAM role's trust policy. See https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html for more information on external IDs."
+        },
+        "tailscaleAwsAccountId": {
+          "type": "string",
+          "description": "The AWS account from which Tailscale will assume your role. You must reference this in your IAM role's trust policy. See https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html for more information on external IDs."
+        }
+      },
+      "required": [
+        "externalId",
+        "tailscaleAwsAccountId"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering AwsExternalId resources.\n",
+        "properties": {
+          "externalId": {
+            "type": "string",
+            "description": "The External ID that Tailscale will supply when assuming your role. You must reference this in your IAM role's trust policy. See https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html for more information on external IDs."
+          },
+          "tailscaleAwsAccountId": {
+            "type": "string",
+            "description": "The AWS account from which Tailscale will assume your role. You must reference this in your IAM role's trust policy. See https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html for more information on external IDs."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/contacts:Contacts": {
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsAccount:ContactsAccount"
+          },
+          "description": "Configuration for communications about important changes to your tailnet"
+        },
+        "securities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsSecurity:ContactsSecurity"
+          },
+          "description": "Configuration for communications about security issues affecting your tailnet"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsSupport:ContactsSupport"
+          },
+          "description": "Configuration for communications about misconfigurations in your tailnet"
+        }
+      },
+      "inputProperties": {
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsAccount:ContactsAccount"
+          },
+          "description": "Configuration for communications about important changes to your tailnet"
+        },
+        "securities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsSecurity:ContactsSecurity"
+          },
+          "description": "Configuration for communications about security issues affecting your tailnet"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/ContactsSupport:ContactsSupport"
+          },
+          "description": "Configuration for communications about misconfigurations in your tailnet"
+        }
+      },
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering Contacts resources.\n",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/ContactsAccount:ContactsAccount"
+            },
+            "description": "Configuration for communications about important changes to your tailnet"
+          },
+          "securities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/ContactsSecurity:ContactsSecurity"
+            },
+            "description": "Configuration for communications about security issues affecting your tailnet"
+          },
+          "supports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/ContactsSupport:ContactsSupport"
+            },
+            "description": "Configuration for communications about misconfigurations in your tailnet"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/deviceAuthorization:DeviceAuthorization": {
+      "properties": {
+        "authorized": {
+          "type": "boolean",
+          "description": "Whether or not the device is authorized"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set as authorized"
+        }
+      },
+      "required": [
+        "authorized",
+        "deviceId"
+      ],
+      "inputProperties": {
+        "authorized": {
+          "type": "boolean",
+          "description": "Whether or not the device is authorized"
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set as authorized"
+        }
+      },
+      "requiredInputs": [
+        "authorized",
+        "deviceId"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DeviceAuthorization resources.\n",
+        "properties": {
+          "authorized": {
+            "type": "boolean",
+            "description": "Whether or not the device is authorized"
+          },
+          "deviceId": {
+            "type": "string",
+            "description": "The device to set as authorized"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/deviceKey:DeviceKey": {
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to update the key properties of"
+        },
+        "keyExpiryDisabled": {
+          "type": "boolean",
+          "description": "Determines whether or not the device's key will expire. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        }
+      },
+      "required": [
+        "deviceId",
+        "keyExpiryDisabled"
+      ],
+      "inputProperties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to update the key properties of"
+        },
+        "keyExpiryDisabled": {
+          "type": "boolean",
+          "description": "Determines whether or not the device's key will expire. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        }
+      },
+      "requiredInputs": [
+        "deviceId"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DeviceKey resources.\n",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "description": "The device to update the key properties of"
+          },
+          "keyExpiryDisabled": {
+            "type": "boolean",
+            "description": "Determines whether or not the device's key will expire. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/deviceSubnetRoutes:DeviceSubnetRoutes": {
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set subnet routes for"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The subnet routes that are enabled to be routed by a device"
+        }
+      },
+      "required": [
+        "deviceId",
+        "routes"
+      ],
+      "inputProperties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set subnet routes for"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The subnet routes that are enabled to be routed by a device"
+        }
+      },
+      "requiredInputs": [
+        "deviceId",
+        "routes"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DeviceSubnetRoutes resources.\n",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "description": "The device to set subnet routes for"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The subnet routes that are enabled to be routed by a device"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/deviceTags:DeviceTags": {
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set tags for"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tags to apply to the device"
+        }
+      },
+      "required": [
+        "deviceId",
+        "tags"
+      ],
+      "inputProperties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device to set tags for"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tags to apply to the device"
+        }
+      },
+      "requiredInputs": [
+        "deviceId",
+        "tags"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DeviceTags resources.\n",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "description": "The device to set tags for"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags to apply to the device"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/dnsConfiguration:DnsConfiguration": {
+      "properties": {
+        "magicDns": {
+          "type": "boolean",
+          "description": "Whether or not to enable MagicDNS. Defaults to true."
+        },
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/DnsConfigurationNameserver:DnsConfigurationNameserver"
+          },
+          "description": "Set the nameservers used by devices on your network to resolve DNS queries. <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span> must also be true to prefer these nameservers over local DNS configuration."
+        },
+        "overrideLocalDns": {
+          "type": "boolean",
+          "description": "When enabled, use the configured DNS servers in <span pulumi-lang-nodejs=\"`nameservers`\" pulumi-lang-dotnet=\"`Nameservers`\" pulumi-lang-go=\"`nameservers`\" pulumi-lang-python=\"`nameservers`\" pulumi-lang-yaml=\"`nameservers`\" pulumi-lang-java=\"`nameservers`\" pulumi-lang-hcl=\"`nameservers`\">`nameservers`</span> to resolve names outside the tailnet. When disabled, devices will prefer their local DNS configuration. Defaults to false."
+        },
+        "searchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Additional search domains. When MagicDNS is on, the tailnet domain is automatically included as the first search domain."
+        },
+        "splitDns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/DnsConfigurationSplitDn:DnsConfigurationSplitDn"
+          },
+          "description": "Set the nameservers used by devices on your network to resolve DNS queries on specific domains (requires Tailscale v1.8 or later). Configuration does not depend on <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span>."
+        }
+      },
+      "required": [
+        "magicDns",
+        "overrideLocalDns",
+        "searchPaths"
+      ],
+      "inputProperties": {
+        "magicDns": {
+          "type": "boolean",
+          "description": "Whether or not to enable MagicDNS. Defaults to true."
+        },
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/DnsConfigurationNameserver:DnsConfigurationNameserver"
+          },
+          "description": "Set the nameservers used by devices on your network to resolve DNS queries. <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span> must also be true to prefer these nameservers over local DNS configuration."
+        },
+        "overrideLocalDns": {
+          "type": "boolean",
+          "description": "When enabled, use the configured DNS servers in <span pulumi-lang-nodejs=\"`nameservers`\" pulumi-lang-dotnet=\"`Nameservers`\" pulumi-lang-go=\"`nameservers`\" pulumi-lang-python=\"`nameservers`\" pulumi-lang-yaml=\"`nameservers`\" pulumi-lang-java=\"`nameservers`\" pulumi-lang-hcl=\"`nameservers`\">`nameservers`</span> to resolve names outside the tailnet. When disabled, devices will prefer their local DNS configuration. Defaults to false."
+        },
+        "searchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Additional search domains. When MagicDNS is on, the tailnet domain is automatically included as the first search domain."
+        },
+        "splitDns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/types/tailscale:index/DnsConfigurationSplitDn:DnsConfigurationSplitDn"
+          },
+          "description": "Set the nameservers used by devices on your network to resolve DNS queries on specific domains (requires Tailscale v1.8 or later). Configuration does not depend on <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span>."
+        }
+      },
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DnsConfiguration resources.\n",
+        "properties": {
+          "magicDns": {
+            "type": "boolean",
+            "description": "Whether or not to enable MagicDNS. Defaults to true."
+          },
+          "nameservers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/DnsConfigurationNameserver:DnsConfigurationNameserver"
+            },
+            "description": "Set the nameservers used by devices on your network to resolve DNS queries. <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span> must also be true to prefer these nameservers over local DNS configuration."
+          },
+          "overrideLocalDns": {
+            "type": "boolean",
+            "description": "When enabled, use the configured DNS servers in <span pulumi-lang-nodejs=\"`nameservers`\" pulumi-lang-dotnet=\"`Nameservers`\" pulumi-lang-go=\"`nameservers`\" pulumi-lang-python=\"`nameservers`\" pulumi-lang-yaml=\"`nameservers`\" pulumi-lang-java=\"`nameservers`\" pulumi-lang-hcl=\"`nameservers`\">`nameservers`</span> to resolve names outside the tailnet. When disabled, devices will prefer their local DNS configuration. Defaults to false."
+          },
+          "searchPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional search domains. When MagicDNS is on, the tailnet domain is automatically included as the first search domain."
+          },
+          "splitDns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/DnsConfigurationSplitDn:DnsConfigurationSplitDn"
+            },
+            "description": "Set the nameservers used by devices on your network to resolve DNS queries on specific domains (requires Tailscale v1.8 or later). Configuration does not depend on <span pulumi-lang-nodejs=\"`overrideLocalDns`\" pulumi-lang-dotnet=\"`OverrideLocalDns`\" pulumi-lang-go=\"`overrideLocalDns`\" pulumi-lang-python=\"`override_local_dns`\" pulumi-lang-yaml=\"`overrideLocalDns`\" pulumi-lang-java=\"`overrideLocalDns`\" pulumi-lang-hcl=\"`override_local_dns`\">`overrideLocalDns`</span>."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/dnsNameservers:DnsNameservers": {
+      "properties": {
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+        }
+      },
+      "required": [
+        "nameservers"
+      ],
+      "inputProperties": {
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+        }
+      },
+      "requiredInputs": [
+        "nameservers"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DnsNameservers resources.\n",
+        "properties": {
+          "nameservers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/dnsPreferences:DnsPreferences": {
+      "properties": {
+        "magicDns": {
+          "type": "boolean",
+          "description": "Whether or not to enable magic DNS"
+        }
+      },
+      "required": [
+        "magicDns"
+      ],
+      "inputProperties": {
+        "magicDns": {
+          "type": "boolean",
+          "description": "Whether or not to enable magic DNS"
+        }
+      },
+      "requiredInputs": [
+        "magicDns"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DnsPreferences resources.\n",
+        "properties": {
+          "magicDns": {
+            "type": "boolean",
+            "description": "Whether or not to enable magic DNS"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/dnsSearchPaths:DnsSearchPaths": {
+      "properties": {
+        "searchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these domain suffixes to resolve DNS names."
+        }
+      },
+      "required": [
+        "searchPaths"
+      ],
+      "inputProperties": {
+        "searchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these domain suffixes to resolve DNS names."
+        }
+      },
+      "requiredInputs": [
+        "searchPaths"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DnsSearchPaths resources.\n",
+        "properties": {
+          "searchPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Devices on your network will use these domain suffixes to resolve DNS names."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/dnsSplitNameservers:DnsSplitNameservers": {
+      "properties": {
+        "domain": {
+          "type": "string",
+          "description": "Domain to configure split DNS for. Requests for this domain will be resolved using the provided nameservers. Changing this will force the resource to be recreated."
+        },
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+        }
+      },
+      "required": [
+        "domain",
+        "nameservers"
+      ],
+      "inputProperties": {
+        "domain": {
+          "type": "string",
+          "description": "Domain to configure split DNS for. Requests for this domain will be resolved using the provided nameservers. Changing this will force the resource to be recreated."
+        },
+        "nameservers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+        }
+      },
+      "requiredInputs": [
+        "domain",
+        "nameservers"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering DnsSplitNameservers resources.\n",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Domain to configure split DNS for. Requests for this domain will be resolved using the provided nameservers. Changing this will force the resource to be recreated."
+          },
+          "nameservers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Devices on your network will use these nameservers to resolve DNS names. IPv4 or IPv6 addresses are accepted."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/federatedIdentity:FederatedIdentity": {
+      "properties": {
+        "audience": {
+          "type": "string",
+          "description": "The value used when matching against the <span pulumi-lang-nodejs=\"`aud`\" pulumi-lang-dotnet=\"`Aud`\" pulumi-lang-go=\"`aud`\" pulumi-lang-python=\"`aud`\" pulumi-lang-yaml=\"`aud`\" pulumi-lang-java=\"`aud`\" pulumi-lang-hcl=\"`aud`\">`aud`</span> claim from an OIDC identity token. Specifying the audience is optional as Tailscale will generate a secure audience at creation time by default.   It is recommended to let Tailscale generate the audience unless the identity provider you are integrating with requires a specific audience format."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "The creation timestamp of the key in RFC3339 format"
+        },
+        "customClaimRules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of claim names to pattern strings used to match against arbitrary claims in the OIDC identity token. Patterns can include `*` characters to match against any character."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the federated identity consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "issuer": {
+          "type": "string",
+          "description": "The issuer of the OIDC identity token used in the token exchange. Must be a valid and publicly reachable https:// URL."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scopes to grant to the federated identity. See https://tailscale.com/kb/1623/ for a list of available scopes."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The pattern used when matching against the <span pulumi-lang-nodejs=\"`sub`\" pulumi-lang-dotnet=\"`Sub`\" pulumi-lang-go=\"`sub`\" pulumi-lang-python=\"`sub`\" pulumi-lang-yaml=\"`sub`\" pulumi-lang-java=\"`sub`\" pulumi-lang-hcl=\"`sub`\">`sub`</span> claim from an OIDC identity token. Patterns can include `*` characters to match against any character."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of tags that access tokens generated for the federated identity will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "The updated timestamp of the key in RFC3339 format"
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who created this federated identity, empty for federated identities created by other trust credentials."
+        }
+      },
+      "required": [
+        "audience",
+        "createdAt",
+        "customClaimRules",
+        "description",
+        "issuer",
+        "scopes",
+        "subject",
+        "tags",
+        "updatedAt",
+        "userId"
+      ],
+      "inputProperties": {
+        "audience": {
+          "type": "string",
+          "description": "The value used when matching against the <span pulumi-lang-nodejs=\"`aud`\" pulumi-lang-dotnet=\"`Aud`\" pulumi-lang-go=\"`aud`\" pulumi-lang-python=\"`aud`\" pulumi-lang-yaml=\"`aud`\" pulumi-lang-java=\"`aud`\" pulumi-lang-hcl=\"`aud`\">`aud`</span> claim from an OIDC identity token. Specifying the audience is optional as Tailscale will generate a secure audience at creation time by default.   It is recommended to let Tailscale generate the audience unless the identity provider you are integrating with requires a specific audience format."
+        },
+        "customClaimRules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of claim names to pattern strings used to match against arbitrary claims in the OIDC identity token. Patterns can include `*` characters to match against any character."
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the federated identity consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "issuer": {
+          "type": "string",
+          "description": "The issuer of the OIDC identity token used in the token exchange. Must be a valid and publicly reachable https:// URL."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scopes to grant to the federated identity. See https://tailscale.com/kb/1623/ for a list of available scopes."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The pattern used when matching against the <span pulumi-lang-nodejs=\"`sub`\" pulumi-lang-dotnet=\"`Sub`\" pulumi-lang-go=\"`sub`\" pulumi-lang-python=\"`sub`\" pulumi-lang-yaml=\"`sub`\" pulumi-lang-java=\"`sub`\" pulumi-lang-hcl=\"`sub`\">`sub`</span> claim from an OIDC identity token. Patterns can include `*` characters to match against any character."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of tags that access tokens generated for the federated identity will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+        }
+      },
+      "requiredInputs": [
+        "issuer",
+        "scopes",
+        "subject"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering FederatedIdentity resources.\n",
+        "properties": {
+          "audience": {
+            "type": "string",
+            "description": "The value used when matching against the <span pulumi-lang-nodejs=\"`aud`\" pulumi-lang-dotnet=\"`Aud`\" pulumi-lang-go=\"`aud`\" pulumi-lang-python=\"`aud`\" pulumi-lang-yaml=\"`aud`\" pulumi-lang-java=\"`aud`\" pulumi-lang-hcl=\"`aud`\">`aud`</span> claim from an OIDC identity token. Specifying the audience is optional as Tailscale will generate a secure audience at creation time by default.   It is recommended to let Tailscale generate the audience unless the identity provider you are integrating with requires a specific audience format."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "The creation timestamp of the key in RFC3339 format"
+          },
+          "customClaimRules": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "A map of claim names to pattern strings used to match against arbitrary claims in the OIDC identity token. Patterns can include `*` characters to match against any character."
+          },
+          "description": {
+            "type": "string",
+            "description": "A description of the federated identity consisting of alphanumeric characters. Defaults to `\"\"`."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The issuer of the OIDC identity token used in the token exchange. Must be a valid and publicly reachable https:// URL."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes to grant to the federated identity. See https://tailscale.com/kb/1623/ for a list of available scopes."
+          },
+          "subject": {
+            "type": "string",
+            "description": "The pattern used when matching against the <span pulumi-lang-nodejs=\"`sub`\" pulumi-lang-dotnet=\"`Sub`\" pulumi-lang-go=\"`sub`\" pulumi-lang-python=\"`sub`\" pulumi-lang-yaml=\"`sub`\" pulumi-lang-java=\"`sub`\" pulumi-lang-hcl=\"`sub`\">`sub`</span> claim from an OIDC identity token. Patterns can include `*` characters to match against any character."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of tags that access tokens generated for the federated identity will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "The updated timestamp of the key in RFC3339 format"
+          },
+          "userId": {
+            "type": "string",
+            "description": "ID of the user who created this federated identity, empty for federated identities created by other trust credentials."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/logstreamConfiguration:LogstreamConfiguration": {
+      "properties": {
+        "compressionFormat": {
+          "type": "string",
+          "description": "The compression algorithm used for logs. Valid values are <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>, <span pulumi-lang-nodejs=\"`zstd`\" pulumi-lang-dotnet=\"`Zstd`\" pulumi-lang-go=\"`zstd`\" pulumi-lang-python=\"`zstd`\" pulumi-lang-yaml=\"`zstd`\" pulumi-lang-java=\"`zstd`\" pulumi-lang-hcl=\"`zstd`\">`zstd`</span> or <span pulumi-lang-nodejs=\"`gzip`\" pulumi-lang-dotnet=\"`Gzip`\" pulumi-lang-go=\"`gzip`\" pulumi-lang-python=\"`gzip`\" pulumi-lang-yaml=\"`gzip`\" pulumi-lang-java=\"`gzip`\" pulumi-lang-hcl=\"`gzip`\">`gzip`</span>. Defaults to <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>."
+        },
+        "destinationType": {
+          "type": "string",
+          "description": "The type of SIEM platform to stream to. Valid values are <span pulumi-lang-nodejs=\"`axiom`\" pulumi-lang-dotnet=\"`Axiom`\" pulumi-lang-go=\"`axiom`\" pulumi-lang-python=\"`axiom`\" pulumi-lang-yaml=\"`axiom`\" pulumi-lang-java=\"`axiom`\" pulumi-lang-hcl=\"`axiom`\">`axiom`</span>, <span pulumi-lang-nodejs=\"`cribl`\" pulumi-lang-dotnet=\"`Cribl`\" pulumi-lang-go=\"`cribl`\" pulumi-lang-python=\"`cribl`\" pulumi-lang-yaml=\"`cribl`\" pulumi-lang-java=\"`cribl`\" pulumi-lang-hcl=\"`cribl`\">`cribl`</span>, <span pulumi-lang-nodejs=\"`datadog`\" pulumi-lang-dotnet=\"`Datadog`\" pulumi-lang-go=\"`datadog`\" pulumi-lang-python=\"`datadog`\" pulumi-lang-yaml=\"`datadog`\" pulumi-lang-java=\"`datadog`\" pulumi-lang-hcl=\"`datadog`\">`datadog`</span>, <span pulumi-lang-nodejs=\"`elastic`\" pulumi-lang-dotnet=\"`Elastic`\" pulumi-lang-go=\"`elastic`\" pulumi-lang-python=\"`elastic`\" pulumi-lang-yaml=\"`elastic`\" pulumi-lang-java=\"`elastic`\" pulumi-lang-hcl=\"`elastic`\">`elastic`</span>, <span pulumi-lang-nodejs=\"`gcs`\" pulumi-lang-dotnet=\"`Gcs`\" pulumi-lang-go=\"`gcs`\" pulumi-lang-python=\"`gcs`\" pulumi-lang-yaml=\"`gcs`\" pulumi-lang-java=\"`gcs`\" pulumi-lang-hcl=\"`gcs`\">`gcs`</span>, <span pulumi-lang-nodejs=\"`panther`\" pulumi-lang-dotnet=\"`Panther`\" pulumi-lang-go=\"`panther`\" pulumi-lang-python=\"`panther`\" pulumi-lang-yaml=\"`panther`\" pulumi-lang-java=\"`panther`\" pulumi-lang-hcl=\"`panther`\">`panther`</span>, <span pulumi-lang-nodejs=\"`splunk`\" pulumi-lang-dotnet=\"`Splunk`\" pulumi-lang-go=\"`splunk`\" pulumi-lang-python=\"`splunk`\" pulumi-lang-yaml=\"`splunk`\" pulumi-lang-java=\"`splunk`\" pulumi-lang-hcl=\"`splunk`\">`splunk`</span>, and <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>."
+        },
+        "gcsBucket": {
+          "type": "string",
+          "description": "The name of the GCS bucket"
+        },
+        "gcsCredentials": {
+          "type": "string",
+          "description": "The encoded string of JSON that is used to authenticate for workload identity in GCS"
+        },
+        "gcsKeyPrefix": {
+          "type": "string",
+          "description": "The GCS key prefix for the bucket"
+        },
+        "gcsScopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The GCS scopes needed to be able to write in the bucket"
+        },
+        "logType": {
+          "type": "string",
+          "description": "The type of logs to stream. Valid values are <span pulumi-lang-nodejs=\"`configuration`\" pulumi-lang-dotnet=\"`Configuration`\" pulumi-lang-go=\"`configuration`\" pulumi-lang-python=\"`configuration`\" pulumi-lang-yaml=\"`configuration`\" pulumi-lang-java=\"`configuration`\" pulumi-lang-hcl=\"`configuration`\">`configuration`</span> (configuration audit logs) and <span pulumi-lang-nodejs=\"`network`\" pulumi-lang-dotnet=\"`Network`\" pulumi-lang-go=\"`network`\" pulumi-lang-python=\"`network`\" pulumi-lang-yaml=\"`network`\" pulumi-lang-java=\"`network`\" pulumi-lang-hcl=\"`network`\">`network`</span> (network flow logs)."
+        },
+        "s3AccessKeyId": {
+          "type": "string",
+          "description": "The S3 access key ID. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is s3 and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'."
+        },
+        "s3AuthenticationType": {
+          "type": "string",
+          "description": "The type of authentication to use for S3. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>. Valid values are <span pulumi-lang-nodejs=\"`accesskey`\" pulumi-lang-dotnet=\"`Accesskey`\" pulumi-lang-go=\"`accesskey`\" pulumi-lang-python=\"`accesskey`\" pulumi-lang-yaml=\"`accesskey`\" pulumi-lang-java=\"`accesskey`\" pulumi-lang-hcl=\"`accesskey`\">`accesskey`</span> and <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>. Tailscale recommends using <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>."
+        },
+        "s3Bucket": {
+          "type": "string",
+          "description": "The S3 bucket name. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+        },
+        "s3ExternalId": {
+          "type": "string",
+          "description": "The AWS External ID that Tailscale supplies when authenticating using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'. This can be obtained via the<span pulumi-lang-nodejs=\" tailscale.AwsExternalId \" pulumi-lang-dotnet=\" tailscale.AwsExternalId \" pulumi-lang-go=\" AwsExternalId \" pulumi-lang-python=\" AwsExternalId \" pulumi-lang-yaml=\" tailscale.AwsExternalId \" pulumi-lang-java=\" tailscale.AwsExternalId \" pulumi-lang-hcl=\" tailscale_aws_external_id \"> tailscale.AwsExternalId </span>resource."
+        },
+        "s3KeyPrefix": {
+          "type": "string",
+          "description": "An optional S3 key prefix to prepend to the auto-generated S3 key name."
+        },
+        "s3Region": {
+          "type": "string",
+          "description": "The region in which the S3 bucket is located. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+        },
+        "s3RoleArn": {
+          "type": "string",
+          "description": "ARN of the AWS IAM role that Tailscale should assume when using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'."
+        },
+        "s3SecretAccessKey": {
+          "type": "string",
+          "description": "The S3 secret access key. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'.",
+          "secret": true
+        },
+        "token": {
+          "type": "string",
+          "description": "The token/password with which log streams to this endpoint should be authenticated, required unless<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'.",
+          "secret": true
+        },
+        "uploadPeriodMinutes": {
+          "type": "number",
+          "description": "An optional number of minutes to wait in between uploading new logs. If the quantity of logs does not fit within a single upload, multiple uploads will be made."
+        },
+        "url": {
+          "type": "string",
+          "description": "The URL to which log streams are being posted. If<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and you want to use the official Amazon S3 endpoint, leave this empty."
+        },
+        "user": {
+          "type": "string",
+          "description": "The username with which log streams to this endpoint are authenticated. Only required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 'elastic', defaults to 'user' if not set."
+        }
+      },
+      "required": [
+        "compressionFormat",
+        "destinationType",
+        "gcsBucket",
+        "gcsCredentials",
+        "gcsKeyPrefix",
+        "gcsScopes",
+        "logType",
+        "s3AccessKeyId",
+        "s3Bucket",
+        "s3ExternalId",
+        "s3KeyPrefix",
+        "s3Region",
+        "s3RoleArn",
+        "uploadPeriodMinutes",
+        "url",
+        "user"
+      ],
+      "inputProperties": {
+        "compressionFormat": {
+          "type": "string",
+          "description": "The compression algorithm used for logs. Valid values are <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>, <span pulumi-lang-nodejs=\"`zstd`\" pulumi-lang-dotnet=\"`Zstd`\" pulumi-lang-go=\"`zstd`\" pulumi-lang-python=\"`zstd`\" pulumi-lang-yaml=\"`zstd`\" pulumi-lang-java=\"`zstd`\" pulumi-lang-hcl=\"`zstd`\">`zstd`</span> or <span pulumi-lang-nodejs=\"`gzip`\" pulumi-lang-dotnet=\"`Gzip`\" pulumi-lang-go=\"`gzip`\" pulumi-lang-python=\"`gzip`\" pulumi-lang-yaml=\"`gzip`\" pulumi-lang-java=\"`gzip`\" pulumi-lang-hcl=\"`gzip`\">`gzip`</span>. Defaults to <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>."
+        },
+        "destinationType": {
+          "type": "string",
+          "description": "The type of SIEM platform to stream to. Valid values are <span pulumi-lang-nodejs=\"`axiom`\" pulumi-lang-dotnet=\"`Axiom`\" pulumi-lang-go=\"`axiom`\" pulumi-lang-python=\"`axiom`\" pulumi-lang-yaml=\"`axiom`\" pulumi-lang-java=\"`axiom`\" pulumi-lang-hcl=\"`axiom`\">`axiom`</span>, <span pulumi-lang-nodejs=\"`cribl`\" pulumi-lang-dotnet=\"`Cribl`\" pulumi-lang-go=\"`cribl`\" pulumi-lang-python=\"`cribl`\" pulumi-lang-yaml=\"`cribl`\" pulumi-lang-java=\"`cribl`\" pulumi-lang-hcl=\"`cribl`\">`cribl`</span>, <span pulumi-lang-nodejs=\"`datadog`\" pulumi-lang-dotnet=\"`Datadog`\" pulumi-lang-go=\"`datadog`\" pulumi-lang-python=\"`datadog`\" pulumi-lang-yaml=\"`datadog`\" pulumi-lang-java=\"`datadog`\" pulumi-lang-hcl=\"`datadog`\">`datadog`</span>, <span pulumi-lang-nodejs=\"`elastic`\" pulumi-lang-dotnet=\"`Elastic`\" pulumi-lang-go=\"`elastic`\" pulumi-lang-python=\"`elastic`\" pulumi-lang-yaml=\"`elastic`\" pulumi-lang-java=\"`elastic`\" pulumi-lang-hcl=\"`elastic`\">`elastic`</span>, <span pulumi-lang-nodejs=\"`gcs`\" pulumi-lang-dotnet=\"`Gcs`\" pulumi-lang-go=\"`gcs`\" pulumi-lang-python=\"`gcs`\" pulumi-lang-yaml=\"`gcs`\" pulumi-lang-java=\"`gcs`\" pulumi-lang-hcl=\"`gcs`\">`gcs`</span>, <span pulumi-lang-nodejs=\"`panther`\" pulumi-lang-dotnet=\"`Panther`\" pulumi-lang-go=\"`panther`\" pulumi-lang-python=\"`panther`\" pulumi-lang-yaml=\"`panther`\" pulumi-lang-java=\"`panther`\" pulumi-lang-hcl=\"`panther`\">`panther`</span>, <span pulumi-lang-nodejs=\"`splunk`\" pulumi-lang-dotnet=\"`Splunk`\" pulumi-lang-go=\"`splunk`\" pulumi-lang-python=\"`splunk`\" pulumi-lang-yaml=\"`splunk`\" pulumi-lang-java=\"`splunk`\" pulumi-lang-hcl=\"`splunk`\">`splunk`</span>, and <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>."
+        },
+        "gcsBucket": {
+          "type": "string",
+          "description": "The name of the GCS bucket"
+        },
+        "gcsCredentials": {
+          "type": "string",
+          "description": "The encoded string of JSON that is used to authenticate for workload identity in GCS"
+        },
+        "gcsKeyPrefix": {
+          "type": "string",
+          "description": "The GCS key prefix for the bucket"
+        },
+        "gcsScopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The GCS scopes needed to be able to write in the bucket"
+        },
+        "logType": {
+          "type": "string",
+          "description": "The type of logs to stream. Valid values are <span pulumi-lang-nodejs=\"`configuration`\" pulumi-lang-dotnet=\"`Configuration`\" pulumi-lang-go=\"`configuration`\" pulumi-lang-python=\"`configuration`\" pulumi-lang-yaml=\"`configuration`\" pulumi-lang-java=\"`configuration`\" pulumi-lang-hcl=\"`configuration`\">`configuration`</span> (configuration audit logs) and <span pulumi-lang-nodejs=\"`network`\" pulumi-lang-dotnet=\"`Network`\" pulumi-lang-go=\"`network`\" pulumi-lang-python=\"`network`\" pulumi-lang-yaml=\"`network`\" pulumi-lang-java=\"`network`\" pulumi-lang-hcl=\"`network`\">`network`</span> (network flow logs)."
+        },
+        "s3AccessKeyId": {
+          "type": "string",
+          "description": "The S3 access key ID. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is s3 and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'."
+        },
+        "s3AuthenticationType": {
+          "type": "string",
+          "description": "The type of authentication to use for S3. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>. Valid values are <span pulumi-lang-nodejs=\"`accesskey`\" pulumi-lang-dotnet=\"`Accesskey`\" pulumi-lang-go=\"`accesskey`\" pulumi-lang-python=\"`accesskey`\" pulumi-lang-yaml=\"`accesskey`\" pulumi-lang-java=\"`accesskey`\" pulumi-lang-hcl=\"`accesskey`\">`accesskey`</span> and <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>. Tailscale recommends using <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>."
+        },
+        "s3Bucket": {
+          "type": "string",
+          "description": "The S3 bucket name. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+        },
+        "s3ExternalId": {
+          "type": "string",
+          "description": "The AWS External ID that Tailscale supplies when authenticating using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'. This can be obtained via the<span pulumi-lang-nodejs=\" tailscale.AwsExternalId \" pulumi-lang-dotnet=\" tailscale.AwsExternalId \" pulumi-lang-go=\" AwsExternalId \" pulumi-lang-python=\" AwsExternalId \" pulumi-lang-yaml=\" tailscale.AwsExternalId \" pulumi-lang-java=\" tailscale.AwsExternalId \" pulumi-lang-hcl=\" tailscale_aws_external_id \"> tailscale.AwsExternalId </span>resource."
+        },
+        "s3KeyPrefix": {
+          "type": "string",
+          "description": "An optional S3 key prefix to prepend to the auto-generated S3 key name."
+        },
+        "s3Region": {
+          "type": "string",
+          "description": "The region in which the S3 bucket is located. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+        },
+        "s3RoleArn": {
+          "type": "string",
+          "description": "ARN of the AWS IAM role that Tailscale should assume when using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'."
+        },
+        "s3SecretAccessKey": {
+          "type": "string",
+          "description": "The S3 secret access key. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'.",
+          "secret": true
+        },
+        "token": {
+          "type": "string",
+          "description": "The token/password with which log streams to this endpoint should be authenticated, required unless<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'.",
+          "secret": true
+        },
+        "uploadPeriodMinutes": {
+          "type": "number",
+          "description": "An optional number of minutes to wait in between uploading new logs. If the quantity of logs does not fit within a single upload, multiple uploads will be made."
+        },
+        "url": {
+          "type": "string",
+          "description": "The URL to which log streams are being posted. If<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and you want to use the official Amazon S3 endpoint, leave this empty."
+        },
+        "user": {
+          "type": "string",
+          "description": "The username with which log streams to this endpoint are authenticated. Only required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 'elastic', defaults to 'user' if not set."
+        }
+      },
+      "requiredInputs": [
+        "destinationType",
+        "logType"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering LogstreamConfiguration resources.\n",
+        "properties": {
+          "compressionFormat": {
+            "type": "string",
+            "description": "The compression algorithm used for logs. Valid values are <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>, <span pulumi-lang-nodejs=\"`zstd`\" pulumi-lang-dotnet=\"`Zstd`\" pulumi-lang-go=\"`zstd`\" pulumi-lang-python=\"`zstd`\" pulumi-lang-yaml=\"`zstd`\" pulumi-lang-java=\"`zstd`\" pulumi-lang-hcl=\"`zstd`\">`zstd`</span> or <span pulumi-lang-nodejs=\"`gzip`\" pulumi-lang-dotnet=\"`Gzip`\" pulumi-lang-go=\"`gzip`\" pulumi-lang-python=\"`gzip`\" pulumi-lang-yaml=\"`gzip`\" pulumi-lang-java=\"`gzip`\" pulumi-lang-hcl=\"`gzip`\">`gzip`</span>. Defaults to <span pulumi-lang-nodejs=\"`none`\" pulumi-lang-dotnet=\"`None`\" pulumi-lang-go=\"`none`\" pulumi-lang-python=\"`none`\" pulumi-lang-yaml=\"`none`\" pulumi-lang-java=\"`none`\" pulumi-lang-hcl=\"`none`\">`none`</span>."
+          },
+          "destinationType": {
+            "type": "string",
+            "description": "The type of SIEM platform to stream to. Valid values are <span pulumi-lang-nodejs=\"`axiom`\" pulumi-lang-dotnet=\"`Axiom`\" pulumi-lang-go=\"`axiom`\" pulumi-lang-python=\"`axiom`\" pulumi-lang-yaml=\"`axiom`\" pulumi-lang-java=\"`axiom`\" pulumi-lang-hcl=\"`axiom`\">`axiom`</span>, <span pulumi-lang-nodejs=\"`cribl`\" pulumi-lang-dotnet=\"`Cribl`\" pulumi-lang-go=\"`cribl`\" pulumi-lang-python=\"`cribl`\" pulumi-lang-yaml=\"`cribl`\" pulumi-lang-java=\"`cribl`\" pulumi-lang-hcl=\"`cribl`\">`cribl`</span>, <span pulumi-lang-nodejs=\"`datadog`\" pulumi-lang-dotnet=\"`Datadog`\" pulumi-lang-go=\"`datadog`\" pulumi-lang-python=\"`datadog`\" pulumi-lang-yaml=\"`datadog`\" pulumi-lang-java=\"`datadog`\" pulumi-lang-hcl=\"`datadog`\">`datadog`</span>, <span pulumi-lang-nodejs=\"`elastic`\" pulumi-lang-dotnet=\"`Elastic`\" pulumi-lang-go=\"`elastic`\" pulumi-lang-python=\"`elastic`\" pulumi-lang-yaml=\"`elastic`\" pulumi-lang-java=\"`elastic`\" pulumi-lang-hcl=\"`elastic`\">`elastic`</span>, <span pulumi-lang-nodejs=\"`gcs`\" pulumi-lang-dotnet=\"`Gcs`\" pulumi-lang-go=\"`gcs`\" pulumi-lang-python=\"`gcs`\" pulumi-lang-yaml=\"`gcs`\" pulumi-lang-java=\"`gcs`\" pulumi-lang-hcl=\"`gcs`\">`gcs`</span>, <span pulumi-lang-nodejs=\"`panther`\" pulumi-lang-dotnet=\"`Panther`\" pulumi-lang-go=\"`panther`\" pulumi-lang-python=\"`panther`\" pulumi-lang-yaml=\"`panther`\" pulumi-lang-java=\"`panther`\" pulumi-lang-hcl=\"`panther`\">`panther`</span>, <span pulumi-lang-nodejs=\"`splunk`\" pulumi-lang-dotnet=\"`Splunk`\" pulumi-lang-go=\"`splunk`\" pulumi-lang-python=\"`splunk`\" pulumi-lang-yaml=\"`splunk`\" pulumi-lang-java=\"`splunk`\" pulumi-lang-hcl=\"`splunk`\">`splunk`</span>, and <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>."
+          },
+          "gcsBucket": {
+            "type": "string",
+            "description": "The name of the GCS bucket"
+          },
+          "gcsCredentials": {
+            "type": "string",
+            "description": "The encoded string of JSON that is used to authenticate for workload identity in GCS"
+          },
+          "gcsKeyPrefix": {
+            "type": "string",
+            "description": "The GCS key prefix for the bucket"
+          },
+          "gcsScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The GCS scopes needed to be able to write in the bucket"
+          },
+          "logType": {
+            "type": "string",
+            "description": "The type of logs to stream. Valid values are <span pulumi-lang-nodejs=\"`configuration`\" pulumi-lang-dotnet=\"`Configuration`\" pulumi-lang-go=\"`configuration`\" pulumi-lang-python=\"`configuration`\" pulumi-lang-yaml=\"`configuration`\" pulumi-lang-java=\"`configuration`\" pulumi-lang-hcl=\"`configuration`\">`configuration`</span> (configuration audit logs) and <span pulumi-lang-nodejs=\"`network`\" pulumi-lang-dotnet=\"`Network`\" pulumi-lang-go=\"`network`\" pulumi-lang-python=\"`network`\" pulumi-lang-yaml=\"`network`\" pulumi-lang-java=\"`network`\" pulumi-lang-hcl=\"`network`\">`network`</span> (network flow logs)."
+          },
+          "s3AccessKeyId": {
+            "type": "string",
+            "description": "The S3 access key ID. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is s3 and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'."
+          },
+          "s3AuthenticationType": {
+            "type": "string",
+            "description": "The type of authentication to use for S3. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is <span pulumi-lang-nodejs=\"`s3`\" pulumi-lang-dotnet=\"`S3`\" pulumi-lang-go=\"`s3`\" pulumi-lang-python=\"`s3`\" pulumi-lang-yaml=\"`s3`\" pulumi-lang-java=\"`s3`\" pulumi-lang-hcl=\"`s3`\">`s3`</span>. Valid values are <span pulumi-lang-nodejs=\"`accesskey`\" pulumi-lang-dotnet=\"`Accesskey`\" pulumi-lang-go=\"`accesskey`\" pulumi-lang-python=\"`accesskey`\" pulumi-lang-yaml=\"`accesskey`\" pulumi-lang-java=\"`accesskey`\" pulumi-lang-hcl=\"`accesskey`\">`accesskey`</span> and <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>. Tailscale recommends using <span pulumi-lang-nodejs=\"`rolearn`\" pulumi-lang-dotnet=\"`Rolearn`\" pulumi-lang-go=\"`rolearn`\" pulumi-lang-python=\"`rolearn`\" pulumi-lang-yaml=\"`rolearn`\" pulumi-lang-java=\"`rolearn`\" pulumi-lang-hcl=\"`rolearn`\">`rolearn`</span>."
+          },
+          "s3Bucket": {
+            "type": "string",
+            "description": "The S3 bucket name. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+          },
+          "s3ExternalId": {
+            "type": "string",
+            "description": "The AWS External ID that Tailscale supplies when authenticating using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'. This can be obtained via the<span pulumi-lang-nodejs=\" tailscale.AwsExternalId \" pulumi-lang-dotnet=\" tailscale.AwsExternalId \" pulumi-lang-go=\" AwsExternalId \" pulumi-lang-python=\" AwsExternalId \" pulumi-lang-yaml=\" tailscale.AwsExternalId \" pulumi-lang-java=\" tailscale.AwsExternalId \" pulumi-lang-hcl=\" tailscale_aws_external_id \"> tailscale.AwsExternalId </span>resource."
+          },
+          "s3KeyPrefix": {
+            "type": "string",
+            "description": "An optional S3 key prefix to prepend to the auto-generated S3 key name."
+          },
+          "s3Region": {
+            "type": "string",
+            "description": "The region in which the S3 bucket is located. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'."
+          },
+          "s3RoleArn": {
+            "type": "string",
+            "description": "ARN of the AWS IAM role that Tailscale should assume when using role-based authentication. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'rolearn'."
+          },
+          "s3SecretAccessKey": {
+            "type": "string",
+            "description": "The S3 secret access key. Required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and<span pulumi-lang-nodejs=\" s3AuthenticationType \" pulumi-lang-dotnet=\" S3AuthenticationType \" pulumi-lang-go=\" s3AuthenticationType \" pulumi-lang-python=\" s3_authentication_type \" pulumi-lang-yaml=\" s3AuthenticationType \" pulumi-lang-java=\" s3AuthenticationType \" pulumi-lang-hcl=\" s3_authentication_type \"> s3AuthenticationType </span>is 'accesskey'.",
+            "secret": true
+          },
+          "token": {
+            "type": "string",
+            "description": "The token/password with which log streams to this endpoint should be authenticated, required unless<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3'.",
+            "secret": true
+          },
+          "uploadPeriodMinutes": {
+            "type": "number",
+            "description": "An optional number of minutes to wait in between uploading new logs. If the quantity of logs does not fit within a single upload, multiple uploads will be made."
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL to which log streams are being posted. If<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 's3' and you want to use the official Amazon S3 endpoint, leave this empty."
+          },
+          "user": {
+            "type": "string",
+            "description": "The username with which log streams to this endpoint are authenticated. Only required if<span pulumi-lang-nodejs=\" destinationType \" pulumi-lang-dotnet=\" DestinationType \" pulumi-lang-go=\" destinationType \" pulumi-lang-python=\" destination_type \" pulumi-lang-yaml=\" destinationType \" pulumi-lang-java=\" destinationType \" pulumi-lang-hcl=\" destination_type \"> destinationType </span>is 'elastic', defaults to 'user' if not set."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/oauthClient:OauthClient": {
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "description": "The creation timestamp of the key in RFC3339 format"
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the OAuth client consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "key": {
+          "type": "string",
+          "description": "The client secret, also known as the key. Used with the client ID to generate access tokens.",
+          "secret": true
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scopes to grant to the client. See https://tailscale.com/kb/1623/ for a list of available scopes."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of tags that access tokens generated for the OAuth client will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "The updated timestamp of the key in RFC3339 format"
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who created this key, empty for OAuth clients created by other trust credentials."
+        }
+      },
+      "required": [
+        "createdAt",
+        "description",
+        "key",
+        "scopes",
+        "tags",
+        "updatedAt",
+        "userId"
+      ],
+      "inputProperties": {
+        "description": {
+          "type": "string",
+          "description": "A description of the OAuth client consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scopes to grant to the client. See https://tailscale.com/kb/1623/ for a list of available scopes."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of tags that access tokens generated for the OAuth client will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+        }
+      },
+      "requiredInputs": [
+        "scopes"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering OauthClient resources.\n",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "description": "The creation timestamp of the key in RFC3339 format"
+          },
+          "description": {
+            "type": "string",
+            "description": "A description of the OAuth client consisting of alphanumeric characters. Defaults to `\"\"`."
+          },
+          "key": {
+            "type": "string",
+            "description": "The client secret, also known as the key. Used with the client ID to generate access tokens.",
+            "secret": true
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes to grant to the client. See https://tailscale.com/kb/1623/ for a list of available scopes."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of tags that access tokens generated for the OAuth client will be able to assign to devices. Mandatory if the scopes include \"devices:core\" or <span pulumi-lang-nodejs=\"\"authKeys\"\" pulumi-lang-dotnet=\"\"AuthKeys\"\" pulumi-lang-go=\"\"authKeys\"\" pulumi-lang-python=\"\"auth_keys\"\" pulumi-lang-yaml=\"\"authKeys\"\" pulumi-lang-java=\"\"authKeys\"\" pulumi-lang-hcl=\"\"auth_keys\"\">\"authKeys\"</span>."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "The updated timestamp of the key in RFC3339 format"
+          },
+          "userId": {
+            "type": "string",
+            "description": "ID of the user who created this key, empty for OAuth clients created by other trust credentials."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/postureIntegration:PostureIntegration": {
+      "properties": {
+        "clientId": {
+          "type": "string",
+          "description": "Unique identifier for your client."
+        },
+        "clientSecret": {
+          "type": "string",
+          "description": "The secret (auth key, token, etc.) used to authenticate with the provider.",
+          "secret": true
+        },
+        "cloudId": {
+          "type": "string",
+          "description": "Identifies which of the provider's clouds to integrate with."
+        },
+        "postureProvider": {
+          "type": "string",
+          "description": "The third-party provider for posture data. Valid values are <span pulumi-lang-nodejs=\"`falcon`\" pulumi-lang-dotnet=\"`Falcon`\" pulumi-lang-go=\"`falcon`\" pulumi-lang-python=\"`falcon`\" pulumi-lang-yaml=\"`falcon`\" pulumi-lang-java=\"`falcon`\" pulumi-lang-hcl=\"`falcon`\">`falcon`</span>, <span pulumi-lang-nodejs=\"`fleet`\" pulumi-lang-dotnet=\"`Fleet`\" pulumi-lang-go=\"`fleet`\" pulumi-lang-python=\"`fleet`\" pulumi-lang-yaml=\"`fleet`\" pulumi-lang-java=\"`fleet`\" pulumi-lang-hcl=\"`fleet`\">`fleet`</span>, <span pulumi-lang-nodejs=\"`huntress`\" pulumi-lang-dotnet=\"`Huntress`\" pulumi-lang-go=\"`huntress`\" pulumi-lang-python=\"`huntress`\" pulumi-lang-yaml=\"`huntress`\" pulumi-lang-java=\"`huntress`\" pulumi-lang-hcl=\"`huntress`\">`huntress`</span>, <span pulumi-lang-nodejs=\"`intune`\" pulumi-lang-dotnet=\"`Intune`\" pulumi-lang-go=\"`intune`\" pulumi-lang-python=\"`intune`\" pulumi-lang-yaml=\"`intune`\" pulumi-lang-java=\"`intune`\" pulumi-lang-hcl=\"`intune`\">`intune`</span>, <span pulumi-lang-nodejs=\"`jamfpro`\" pulumi-lang-dotnet=\"`Jamfpro`\" pulumi-lang-go=\"`jamfpro`\" pulumi-lang-python=\"`jamfpro`\" pulumi-lang-yaml=\"`jamfpro`\" pulumi-lang-java=\"`jamfpro`\" pulumi-lang-hcl=\"`jamfpro`\">`jamfpro`</span>, <span pulumi-lang-nodejs=\"`kandji`\" pulumi-lang-dotnet=\"`Kandji`\" pulumi-lang-go=\"`kandji`\" pulumi-lang-python=\"`kandji`\" pulumi-lang-yaml=\"`kandji`\" pulumi-lang-java=\"`kandji`\" pulumi-lang-hcl=\"`kandji`\">`kandji`</span>, <span pulumi-lang-nodejs=\"`kolide`\" pulumi-lang-dotnet=\"`Kolide`\" pulumi-lang-go=\"`kolide`\" pulumi-lang-python=\"`kolide`\" pulumi-lang-yaml=\"`kolide`\" pulumi-lang-java=\"`kolide`\" pulumi-lang-hcl=\"`kolide`\">`kolide`</span>, and <span pulumi-lang-nodejs=\"`sentinelone`\" pulumi-lang-dotnet=\"`Sentinelone`\" pulumi-lang-go=\"`sentinelone`\" pulumi-lang-python=\"`sentinelone`\" pulumi-lang-yaml=\"`sentinelone`\" pulumi-lang-java=\"`sentinelone`\" pulumi-lang-hcl=\"`sentinelone`\">`sentinelone`</span>."
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "The Microsoft Intune directory (tenant) ID. For other providers, this is left blank."
+        }
+      },
+      "required": [
+        "clientId",
+        "clientSecret",
+        "cloudId",
+        "postureProvider",
+        "tenantId"
+      ],
+      "inputProperties": {
+        "clientId": {
+          "type": "string",
+          "description": "Unique identifier for your client."
+        },
+        "clientSecret": {
+          "type": "string",
+          "description": "The secret (auth key, token, etc.) used to authenticate with the provider.",
+          "secret": true
+        },
+        "cloudId": {
+          "type": "string",
+          "description": "Identifies which of the provider's clouds to integrate with."
+        },
+        "postureProvider": {
+          "type": "string",
+          "description": "The third-party provider for posture data. Valid values are <span pulumi-lang-nodejs=\"`falcon`\" pulumi-lang-dotnet=\"`Falcon`\" pulumi-lang-go=\"`falcon`\" pulumi-lang-python=\"`falcon`\" pulumi-lang-yaml=\"`falcon`\" pulumi-lang-java=\"`falcon`\" pulumi-lang-hcl=\"`falcon`\">`falcon`</span>, <span pulumi-lang-nodejs=\"`fleet`\" pulumi-lang-dotnet=\"`Fleet`\" pulumi-lang-go=\"`fleet`\" pulumi-lang-python=\"`fleet`\" pulumi-lang-yaml=\"`fleet`\" pulumi-lang-java=\"`fleet`\" pulumi-lang-hcl=\"`fleet`\">`fleet`</span>, <span pulumi-lang-nodejs=\"`huntress`\" pulumi-lang-dotnet=\"`Huntress`\" pulumi-lang-go=\"`huntress`\" pulumi-lang-python=\"`huntress`\" pulumi-lang-yaml=\"`huntress`\" pulumi-lang-java=\"`huntress`\" pulumi-lang-hcl=\"`huntress`\">`huntress`</span>, <span pulumi-lang-nodejs=\"`intune`\" pulumi-lang-dotnet=\"`Intune`\" pulumi-lang-go=\"`intune`\" pulumi-lang-python=\"`intune`\" pulumi-lang-yaml=\"`intune`\" pulumi-lang-java=\"`intune`\" pulumi-lang-hcl=\"`intune`\">`intune`</span>, <span pulumi-lang-nodejs=\"`jamfpro`\" pulumi-lang-dotnet=\"`Jamfpro`\" pulumi-lang-go=\"`jamfpro`\" pulumi-lang-python=\"`jamfpro`\" pulumi-lang-yaml=\"`jamfpro`\" pulumi-lang-java=\"`jamfpro`\" pulumi-lang-hcl=\"`jamfpro`\">`jamfpro`</span>, <span pulumi-lang-nodejs=\"`kandji`\" pulumi-lang-dotnet=\"`Kandji`\" pulumi-lang-go=\"`kandji`\" pulumi-lang-python=\"`kandji`\" pulumi-lang-yaml=\"`kandji`\" pulumi-lang-java=\"`kandji`\" pulumi-lang-hcl=\"`kandji`\">`kandji`</span>, <span pulumi-lang-nodejs=\"`kolide`\" pulumi-lang-dotnet=\"`Kolide`\" pulumi-lang-go=\"`kolide`\" pulumi-lang-python=\"`kolide`\" pulumi-lang-yaml=\"`kolide`\" pulumi-lang-java=\"`kolide`\" pulumi-lang-hcl=\"`kolide`\">`kolide`</span>, and <span pulumi-lang-nodejs=\"`sentinelone`\" pulumi-lang-dotnet=\"`Sentinelone`\" pulumi-lang-go=\"`sentinelone`\" pulumi-lang-python=\"`sentinelone`\" pulumi-lang-yaml=\"`sentinelone`\" pulumi-lang-java=\"`sentinelone`\" pulumi-lang-hcl=\"`sentinelone`\">`sentinelone`</span>."
+        },
+        "tenantId": {
+          "type": "string",
+          "description": "The Microsoft Intune directory (tenant) ID. For other providers, this is left blank."
+        }
+      },
+      "requiredInputs": [
+        "clientSecret",
+        "postureProvider"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering PostureIntegration resources.\n",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "description": "Unique identifier for your client."
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "The secret (auth key, token, etc.) used to authenticate with the provider.",
+            "secret": true
+          },
+          "cloudId": {
+            "type": "string",
+            "description": "Identifies which of the provider's clouds to integrate with."
+          },
+          "postureProvider": {
+            "type": "string",
+            "description": "The third-party provider for posture data. Valid values are <span pulumi-lang-nodejs=\"`falcon`\" pulumi-lang-dotnet=\"`Falcon`\" pulumi-lang-go=\"`falcon`\" pulumi-lang-python=\"`falcon`\" pulumi-lang-yaml=\"`falcon`\" pulumi-lang-java=\"`falcon`\" pulumi-lang-hcl=\"`falcon`\">`falcon`</span>, <span pulumi-lang-nodejs=\"`fleet`\" pulumi-lang-dotnet=\"`Fleet`\" pulumi-lang-go=\"`fleet`\" pulumi-lang-python=\"`fleet`\" pulumi-lang-yaml=\"`fleet`\" pulumi-lang-java=\"`fleet`\" pulumi-lang-hcl=\"`fleet`\">`fleet`</span>, <span pulumi-lang-nodejs=\"`huntress`\" pulumi-lang-dotnet=\"`Huntress`\" pulumi-lang-go=\"`huntress`\" pulumi-lang-python=\"`huntress`\" pulumi-lang-yaml=\"`huntress`\" pulumi-lang-java=\"`huntress`\" pulumi-lang-hcl=\"`huntress`\">`huntress`</span>, <span pulumi-lang-nodejs=\"`intune`\" pulumi-lang-dotnet=\"`Intune`\" pulumi-lang-go=\"`intune`\" pulumi-lang-python=\"`intune`\" pulumi-lang-yaml=\"`intune`\" pulumi-lang-java=\"`intune`\" pulumi-lang-hcl=\"`intune`\">`intune`</span>, <span pulumi-lang-nodejs=\"`jamfpro`\" pulumi-lang-dotnet=\"`Jamfpro`\" pulumi-lang-go=\"`jamfpro`\" pulumi-lang-python=\"`jamfpro`\" pulumi-lang-yaml=\"`jamfpro`\" pulumi-lang-java=\"`jamfpro`\" pulumi-lang-hcl=\"`jamfpro`\">`jamfpro`</span>, <span pulumi-lang-nodejs=\"`kandji`\" pulumi-lang-dotnet=\"`Kandji`\" pulumi-lang-go=\"`kandji`\" pulumi-lang-python=\"`kandji`\" pulumi-lang-yaml=\"`kandji`\" pulumi-lang-java=\"`kandji`\" pulumi-lang-hcl=\"`kandji`\">`kandji`</span>, <span pulumi-lang-nodejs=\"`kolide`\" pulumi-lang-dotnet=\"`Kolide`\" pulumi-lang-go=\"`kolide`\" pulumi-lang-python=\"`kolide`\" pulumi-lang-yaml=\"`kolide`\" pulumi-lang-java=\"`kolide`\" pulumi-lang-hcl=\"`kolide`\">`kolide`</span>, and <span pulumi-lang-nodejs=\"`sentinelone`\" pulumi-lang-dotnet=\"`Sentinelone`\" pulumi-lang-go=\"`sentinelone`\" pulumi-lang-python=\"`sentinelone`\" pulumi-lang-yaml=\"`sentinelone`\" pulumi-lang-java=\"`sentinelone`\" pulumi-lang-hcl=\"`sentinelone`\">`sentinelone`</span>."
+          },
+          "tenantId": {
+            "type": "string",
+            "description": "The Microsoft Intune directory (tenant) ID. For other providers, this is left blank."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/service:Service": {
+      "properties": {
+        "addrs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The IP addresses assigned to the Service."
+        },
+        "comment": {
+          "type": "string",
+          "description": "An optional comment describing the Service."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the Service. Must begin with `svc:`."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of protocol:port pairs to be exposed by the Service. The only supported protocol is \"tcp\" at this time. \"do-not-validate\" can be used to skip validation."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ACL tags applied to the Service."
+        }
+      },
+      "required": [
+        "addrs",
+        "comment",
+        "name",
+        "ports",
+        "tags"
+      ],
+      "inputProperties": {
+        "comment": {
+          "type": "string",
+          "description": "An optional comment describing the Service."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the Service. Must begin with `svc:`."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A list of protocol:port pairs to be exposed by the Service. The only supported protocol is \"tcp\" at this time. \"do-not-validate\" can be used to skip validation."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ACL tags applied to the Service."
+        }
+      },
+      "requiredInputs": [
+        "ports"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering Service resources.\n",
+        "properties": {
+          "addrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IP addresses assigned to the Service."
+          },
+          "comment": {
+            "type": "string",
+            "description": "An optional comment describing the Service."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the Service. Must begin with `svc:`."
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A list of protocol:port pairs to be exposed by the Service. The only supported protocol is \"tcp\" at this time. \"do-not-validate\" can be used to skip validation."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ACL tags applied to the Service."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/tailnetKey:TailnetKey": {
+      "properties": {
+        "createdAt": {
+          "type": "string",
+          "description": "The creation timestamp of the key in RFC3339 format"
+        },
+        "description": {
+          "type": "string",
+          "description": "A description of the key consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "ephemeral": {
+          "type": "boolean",
+          "description": "Indicates if the key is ephemeral. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "expiresAt": {
+          "type": "string",
+          "description": "The expiry timestamp of the key in RFC3339 format"
+        },
+        "expiry": {
+          "type": "number",
+          "description": "The expiry of the key in seconds. Defaults to <span pulumi-lang-nodejs=\"`7776000`\" pulumi-lang-dotnet=\"`7776000`\" pulumi-lang-go=\"`7776000`\" pulumi-lang-python=\"`7776000`\" pulumi-lang-yaml=\"`7776000`\" pulumi-lang-java=\"`7776000`\" pulumi-lang-hcl=\"`7776000`\">`7776000`</span> (90 days)."
+        },
+        "invalid": {
+          "type": "boolean",
+          "description": "Indicates whether the key is invalid (e.g. expired, revoked or has been deleted)."
+        },
+        "key": {
+          "type": "string",
+          "description": "The authentication key",
+          "secret": true
+        },
+        "preauthorized": {
+          "type": "boolean",
+          "description": "Determines whether or not the machines authenticated by the key will be authorized for the tailnet by default. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "recreateIfInvalid": {
+          "type": "string",
+          "description": "Determines whether the key should be created again if it becomes invalid. By default, reusable keys will be recreated, but single-use keys will not. Possible values: 'always', 'never'."
+        },
+        "reusable": {
+          "type": "boolean",
+          "description": "Indicates if the key is reusable or single-use. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of tags to apply to the machines authenticated by the key."
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who created this key, empty for keys created by OAuth clients."
+        }
+      },
+      "required": [
+        "createdAt",
+        "description",
+        "ephemeral",
+        "expiresAt",
+        "expiry",
+        "invalid",
+        "key",
+        "preauthorized",
+        "reusable",
+        "tags",
+        "userId"
+      ],
+      "inputProperties": {
+        "description": {
+          "type": "string",
+          "description": "A description of the key consisting of alphanumeric characters. Defaults to `\"\"`."
+        },
+        "ephemeral": {
+          "type": "boolean",
+          "description": "Indicates if the key is ephemeral. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "expiry": {
+          "type": "number",
+          "description": "The expiry of the key in seconds. Defaults to <span pulumi-lang-nodejs=\"`7776000`\" pulumi-lang-dotnet=\"`7776000`\" pulumi-lang-go=\"`7776000`\" pulumi-lang-python=\"`7776000`\" pulumi-lang-yaml=\"`7776000`\" pulumi-lang-java=\"`7776000`\" pulumi-lang-hcl=\"`7776000`\">`7776000`</span> (90 days)."
+        },
+        "preauthorized": {
+          "type": "boolean",
+          "description": "Determines whether or not the machines authenticated by the key will be authorized for the tailnet by default. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "recreateIfInvalid": {
+          "type": "string",
+          "description": "Determines whether the key should be created again if it becomes invalid. By default, reusable keys will be recreated, but single-use keys will not. Possible values: 'always', 'never'."
+        },
+        "reusable": {
+          "type": "boolean",
+          "description": "Indicates if the key is reusable or single-use. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of tags to apply to the machines authenticated by the key."
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who created this key, empty for keys created by OAuth clients."
+        }
+      },
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering TailnetKey resources.\n",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "description": "The creation timestamp of the key in RFC3339 format"
+          },
+          "description": {
+            "type": "string",
+            "description": "A description of the key consisting of alphanumeric characters. Defaults to `\"\"`."
+          },
+          "ephemeral": {
+            "type": "boolean",
+            "description": "Indicates if the key is ephemeral. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "The expiry timestamp of the key in RFC3339 format"
+          },
+          "expiry": {
+            "type": "number",
+            "description": "The expiry of the key in seconds. Defaults to <span pulumi-lang-nodejs=\"`7776000`\" pulumi-lang-dotnet=\"`7776000`\" pulumi-lang-go=\"`7776000`\" pulumi-lang-python=\"`7776000`\" pulumi-lang-yaml=\"`7776000`\" pulumi-lang-java=\"`7776000`\" pulumi-lang-hcl=\"`7776000`\">`7776000`</span> (90 days)."
+          },
+          "invalid": {
+            "type": "boolean",
+            "description": "Indicates whether the key is invalid (e.g. expired, revoked or has been deleted)."
+          },
+          "key": {
+            "type": "string",
+            "description": "The authentication key",
+            "secret": true
+          },
+          "preauthorized": {
+            "type": "boolean",
+            "description": "Determines whether or not the machines authenticated by the key will be authorized for the tailnet by default. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+          },
+          "recreateIfInvalid": {
+            "type": "string",
+            "description": "Determines whether the key should be created again if it becomes invalid. By default, reusable keys will be recreated, but single-use keys will not. Possible values: 'always', 'never'."
+          },
+          "reusable": {
+            "type": "boolean",
+            "description": "Indicates if the key is reusable or single-use. Defaults to <span pulumi-lang-nodejs=\"`false`\" pulumi-lang-dotnet=\"`False`\" pulumi-lang-go=\"`false`\" pulumi-lang-python=\"`false`\" pulumi-lang-yaml=\"`false`\" pulumi-lang-java=\"`false`\" pulumi-lang-hcl=\"`false`\">`false`</span>."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "List of tags to apply to the machines authenticated by the key."
+          },
+          "userId": {
+            "type": "string",
+            "description": "ID of the user who created this key, empty for keys created by OAuth clients."
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/tailnetSettings:TailnetSettings": {
+      "properties": {
+        "aclsExternalLink": {
+          "type": "string",
+          "description": "Link to your external ACL definition or management system. Must be a valid URL."
+        },
+        "aclsExternallyManagedOn": {
+          "type": "boolean",
+          "description": "Prevent users from editing policies in the admin console to avoid conflicts with external management workflows like GitOps or Terraform."
+        },
+        "devicesApprovalOn": {
+          "type": "boolean",
+          "description": "Whether device approval is enabled for the tailnet"
+        },
+        "devicesAutoUpdatesOn": {
+          "type": "boolean",
+          "description": "Whether auto updates are enabled for devices that belong to this tailnet"
+        },
+        "devicesKeyDurationDays": {
+          "type": "number",
+          "description": "The key expiry duration for devices on this tailnet"
+        },
+        "httpsEnabled": {
+          "type": "boolean",
+          "description": "Whether provisioning of HTTPS certificates is enabled for the tailnet"
+        },
+        "networkFlowLoggingOn": {
+          "type": "boolean",
+          "description": "Whether network flow logs are enabled for the tailnet"
+        },
+        "postureIdentityCollectionOn": {
+          "type": "boolean",
+          "description": "Whether identity collection is enabled for device posture integrations for the tailnet"
+        },
+        "regionalRoutingOn": {
+          "type": "boolean",
+          "description": "Whether regional routing is enabled for the tailnet. This is a deprecated view of <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span>, and is equivalent to <span pulumi-lang-nodejs=\"`routeSelection \" pulumi-lang-dotnet=\"`RouteSelection \" pulumi-lang-go=\"`routeSelection \" pulumi-lang-python=\"`route_selection \" pulumi-lang-yaml=\"`routeSelection \" pulumi-lang-java=\"`routeSelection \" pulumi-lang-hcl=\"`route_selection \">`routeSelection </span>= \"regional-routing\"`. Setting both <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span> and <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span> in the same configuration is an error.",
+          "deprecationMessage": "Deprecated"
+        },
+        "routeSelection": {
+          "type": "string",
+          "description": "The route selection algorithm in use by the tailnet. Supersedes the deprecated <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span>; setting both in the same configuration is an error."
+        },
+        "usersApprovalOn": {
+          "type": "boolean",
+          "description": "Whether user approval is enabled for this tailnet"
+        },
+        "usersRoleAllowedToJoinExternalTailnet": {
+          "type": "string",
+          "description": "Which user roles are allowed to join external tailnets"
+        }
+      },
+      "required": [
+        "aclsExternalLink",
+        "aclsExternallyManagedOn",
+        "devicesApprovalOn",
+        "devicesAutoUpdatesOn",
+        "devicesKeyDurationDays",
+        "httpsEnabled",
+        "networkFlowLoggingOn",
+        "postureIdentityCollectionOn",
+        "regionalRoutingOn",
+        "routeSelection",
+        "usersApprovalOn",
+        "usersRoleAllowedToJoinExternalTailnet"
+      ],
+      "inputProperties": {
+        "aclsExternalLink": {
+          "type": "string",
+          "description": "Link to your external ACL definition or management system. Must be a valid URL."
+        },
+        "aclsExternallyManagedOn": {
+          "type": "boolean",
+          "description": "Prevent users from editing policies in the admin console to avoid conflicts with external management workflows like GitOps or Terraform."
+        },
+        "devicesApprovalOn": {
+          "type": "boolean",
+          "description": "Whether device approval is enabled for the tailnet"
+        },
+        "devicesAutoUpdatesOn": {
+          "type": "boolean",
+          "description": "Whether auto updates are enabled for devices that belong to this tailnet"
+        },
+        "devicesKeyDurationDays": {
+          "type": "number",
+          "description": "The key expiry duration for devices on this tailnet"
+        },
+        "httpsEnabled": {
+          "type": "boolean",
+          "description": "Whether provisioning of HTTPS certificates is enabled for the tailnet"
+        },
+        "networkFlowLoggingOn": {
+          "type": "boolean",
+          "description": "Whether network flow logs are enabled for the tailnet"
+        },
+        "postureIdentityCollectionOn": {
+          "type": "boolean",
+          "description": "Whether identity collection is enabled for device posture integrations for the tailnet"
+        },
+        "regionalRoutingOn": {
+          "type": "boolean",
+          "description": "Whether regional routing is enabled for the tailnet. This is a deprecated view of <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span>, and is equivalent to <span pulumi-lang-nodejs=\"`routeSelection \" pulumi-lang-dotnet=\"`RouteSelection \" pulumi-lang-go=\"`routeSelection \" pulumi-lang-python=\"`route_selection \" pulumi-lang-yaml=\"`routeSelection \" pulumi-lang-java=\"`routeSelection \" pulumi-lang-hcl=\"`route_selection \">`routeSelection </span>= \"regional-routing\"`. Setting both <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span> and <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span> in the same configuration is an error.",
+          "deprecationMessage": "Deprecated"
+        },
+        "routeSelection": {
+          "type": "string",
+          "description": "The route selection algorithm in use by the tailnet. Supersedes the deprecated <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span>; setting both in the same configuration is an error."
+        },
+        "usersApprovalOn": {
+          "type": "boolean",
+          "description": "Whether user approval is enabled for this tailnet"
+        },
+        "usersRoleAllowedToJoinExternalTailnet": {
+          "type": "string",
+          "description": "Which user roles are allowed to join external tailnets"
+        }
+      },
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering TailnetSettings resources.\n",
+        "properties": {
+          "aclsExternalLink": {
+            "type": "string",
+            "description": "Link to your external ACL definition or management system. Must be a valid URL."
+          },
+          "aclsExternallyManagedOn": {
+            "type": "boolean",
+            "description": "Prevent users from editing policies in the admin console to avoid conflicts with external management workflows like GitOps or Terraform."
+          },
+          "devicesApprovalOn": {
+            "type": "boolean",
+            "description": "Whether device approval is enabled for the tailnet"
+          },
+          "devicesAutoUpdatesOn": {
+            "type": "boolean",
+            "description": "Whether auto updates are enabled for devices that belong to this tailnet"
+          },
+          "devicesKeyDurationDays": {
+            "type": "number",
+            "description": "The key expiry duration for devices on this tailnet"
+          },
+          "httpsEnabled": {
+            "type": "boolean",
+            "description": "Whether provisioning of HTTPS certificates is enabled for the tailnet"
+          },
+          "networkFlowLoggingOn": {
+            "type": "boolean",
+            "description": "Whether network flow logs are enabled for the tailnet"
+          },
+          "postureIdentityCollectionOn": {
+            "type": "boolean",
+            "description": "Whether identity collection is enabled for device posture integrations for the tailnet"
+          },
+          "regionalRoutingOn": {
+            "type": "boolean",
+            "description": "Whether regional routing is enabled for the tailnet. This is a deprecated view of <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span>, and is equivalent to <span pulumi-lang-nodejs=\"`routeSelection \" pulumi-lang-dotnet=\"`RouteSelection \" pulumi-lang-go=\"`routeSelection \" pulumi-lang-python=\"`route_selection \" pulumi-lang-yaml=\"`routeSelection \" pulumi-lang-java=\"`routeSelection \" pulumi-lang-hcl=\"`route_selection \">`routeSelection </span>= \"regional-routing\"`. Setting both <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span> and <span pulumi-lang-nodejs=\"`routeSelection`\" pulumi-lang-dotnet=\"`RouteSelection`\" pulumi-lang-go=\"`routeSelection`\" pulumi-lang-python=\"`route_selection`\" pulumi-lang-yaml=\"`routeSelection`\" pulumi-lang-java=\"`routeSelection`\" pulumi-lang-hcl=\"`route_selection`\">`routeSelection`</span> in the same configuration is an error.",
+            "deprecationMessage": "Deprecated"
+          },
+          "routeSelection": {
+            "type": "string",
+            "description": "The route selection algorithm in use by the tailnet. Supersedes the deprecated <span pulumi-lang-nodejs=\"`regionalRoutingOn`\" pulumi-lang-dotnet=\"`RegionalRoutingOn`\" pulumi-lang-go=\"`regionalRoutingOn`\" pulumi-lang-python=\"`regional_routing_on`\" pulumi-lang-yaml=\"`regionalRoutingOn`\" pulumi-lang-java=\"`regionalRoutingOn`\" pulumi-lang-hcl=\"`regional_routing_on`\">`regionalRoutingOn`</span>; setting both in the same configuration is an error."
+          },
+          "usersApprovalOn": {
+            "type": "boolean",
+            "description": "Whether user approval is enabled for this tailnet"
+          },
+          "usersRoleAllowedToJoinExternalTailnet": {
+            "type": "string",
+            "description": "Which user roles are allowed to join external tailnets"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "tailscale:index/webhook:Webhook": {
+      "properties": {
+        "endpointUrl": {
+          "type": "string",
+          "description": "The endpoint to send webhook events to."
+        },
+        "providerType": {
+          "type": "string",
+          "description": "The provider type of the endpoint URL. This determines the payload format sent to the destination. Valid values are <span pulumi-lang-nodejs=\"`slack`\" pulumi-lang-dotnet=\"`Slack`\" pulumi-lang-go=\"`slack`\" pulumi-lang-python=\"`slack`\" pulumi-lang-yaml=\"`slack`\" pulumi-lang-java=\"`slack`\" pulumi-lang-hcl=\"`slack`\">`slack`</span>, <span pulumi-lang-nodejs=\"`mattermost`\" pulumi-lang-dotnet=\"`Mattermost`\" pulumi-lang-go=\"`mattermost`\" pulumi-lang-python=\"`mattermost`\" pulumi-lang-yaml=\"`mattermost`\" pulumi-lang-java=\"`mattermost`\" pulumi-lang-hcl=\"`mattermost`\">`mattermost`</span>, <span pulumi-lang-nodejs=\"`googlechat`\" pulumi-lang-dotnet=\"`Googlechat`\" pulumi-lang-go=\"`googlechat`\" pulumi-lang-python=\"`googlechat`\" pulumi-lang-yaml=\"`googlechat`\" pulumi-lang-java=\"`googlechat`\" pulumi-lang-hcl=\"`googlechat`\">`googlechat`</span>, and <span pulumi-lang-nodejs=\"`discord`\" pulumi-lang-dotnet=\"`Discord`\" pulumi-lang-go=\"`discord`\" pulumi-lang-python=\"`discord`\" pulumi-lang-yaml=\"`discord`\" pulumi-lang-java=\"`discord`\" pulumi-lang-hcl=\"`discord`\">`discord`</span>."
+        },
+        "secret": {
+          "type": "string",
+          "description": "The secret used for signing webhook payloads. Only set on resource creation. See https://tailscale.com/kb/1213/webhooks#webhook-secret for more information.",
+          "secret": true
+        },
+        "subscriptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The set of events that trigger this webhook. For a full list of event types, see the [webhooks documentation](https://tailscale.com/kb/1213/webhooks#events)."
+        }
+      },
+      "required": [
+        "endpointUrl",
+        "secret",
+        "subscriptions"
+      ],
+      "inputProperties": {
+        "endpointUrl": {
+          "type": "string",
+          "description": "The endpoint to send webhook events to."
+        },
+        "providerType": {
+          "type": "string",
+          "description": "The provider type of the endpoint URL. This determines the payload format sent to the destination. Valid values are <span pulumi-lang-nodejs=\"`slack`\" pulumi-lang-dotnet=\"`Slack`\" pulumi-lang-go=\"`slack`\" pulumi-lang-python=\"`slack`\" pulumi-lang-yaml=\"`slack`\" pulumi-lang-java=\"`slack`\" pulumi-lang-hcl=\"`slack`\">`slack`</span>, <span pulumi-lang-nodejs=\"`mattermost`\" pulumi-lang-dotnet=\"`Mattermost`\" pulumi-lang-go=\"`mattermost`\" pulumi-lang-python=\"`mattermost`\" pulumi-lang-yaml=\"`mattermost`\" pulumi-lang-java=\"`mattermost`\" pulumi-lang-hcl=\"`mattermost`\">`mattermost`</span>, <span pulumi-lang-nodejs=\"`googlechat`\" pulumi-lang-dotnet=\"`Googlechat`\" pulumi-lang-go=\"`googlechat`\" pulumi-lang-python=\"`googlechat`\" pulumi-lang-yaml=\"`googlechat`\" pulumi-lang-java=\"`googlechat`\" pulumi-lang-hcl=\"`googlechat`\">`googlechat`</span>, and <span pulumi-lang-nodejs=\"`discord`\" pulumi-lang-dotnet=\"`Discord`\" pulumi-lang-go=\"`discord`\" pulumi-lang-python=\"`discord`\" pulumi-lang-yaml=\"`discord`\" pulumi-lang-java=\"`discord`\" pulumi-lang-hcl=\"`discord`\">`discord`</span>."
+        },
+        "subscriptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The set of events that trigger this webhook. For a full list of event types, see the [webhooks documentation](https://tailscale.com/kb/1213/webhooks#events)."
+        }
+      },
+      "requiredInputs": [
+        "endpointUrl",
+        "subscriptions"
+      ],
+      "stateInputs": {
+        "description": "Input properties used for looking up and filtering Webhook resources.\n",
+        "properties": {
+          "endpointUrl": {
+            "type": "string",
+            "description": "The endpoint to send webhook events to."
+          },
+          "providerType": {
+            "type": "string",
+            "description": "The provider type of the endpoint URL. This determines the payload format sent to the destination. Valid values are <span pulumi-lang-nodejs=\"`slack`\" pulumi-lang-dotnet=\"`Slack`\" pulumi-lang-go=\"`slack`\" pulumi-lang-python=\"`slack`\" pulumi-lang-yaml=\"`slack`\" pulumi-lang-java=\"`slack`\" pulumi-lang-hcl=\"`slack`\">`slack`</span>, <span pulumi-lang-nodejs=\"`mattermost`\" pulumi-lang-dotnet=\"`Mattermost`\" pulumi-lang-go=\"`mattermost`\" pulumi-lang-python=\"`mattermost`\" pulumi-lang-yaml=\"`mattermost`\" pulumi-lang-java=\"`mattermost`\" pulumi-lang-hcl=\"`mattermost`\">`mattermost`</span>, <span pulumi-lang-nodejs=\"`googlechat`\" pulumi-lang-dotnet=\"`Googlechat`\" pulumi-lang-go=\"`googlechat`\" pulumi-lang-python=\"`googlechat`\" pulumi-lang-yaml=\"`googlechat`\" pulumi-lang-java=\"`googlechat`\" pulumi-lang-hcl=\"`googlechat`\">`googlechat`</span>, and <span pulumi-lang-nodejs=\"`discord`\" pulumi-lang-dotnet=\"`Discord`\" pulumi-lang-go=\"`discord`\" pulumi-lang-python=\"`discord`\" pulumi-lang-yaml=\"`discord`\" pulumi-lang-java=\"`discord`\" pulumi-lang-hcl=\"`discord`\">`discord`</span>."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret used for signing webhook payloads. Only set on resource creation. See https://tailscale.com/kb/1213/webhooks#webhook-secret for more information.",
+            "secret": true
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The set of events that trigger this webhook. For a full list of event types, see the [webhooks documentation](https://tailscale.com/kb/1213/webhooks#events)."
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "functions": {
+    "pulumi:providers:tailscale/terraformConfig": {
+      "description": "This function returns a Terraform config object with terraform-namecased keys,to be used with the Terraform Module Provider.",
+      "inputs": {
+        "properties": {
+          "__self__": {
+            "type": "ref",
+            "$ref": "#/provider"
+          }
+        },
+        "type": "pulumi:providers:tailscale/terraformConfig",
+        "required": [
+          "__self__"
+        ]
+      },
+      "outputs": {
+        "properties": {
+          "result": {
+            "additionalProperties": {
+              "$ref": "pulumi.json#/Any"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/get4via6:get4via6": {
+      "inputs": {
+        "description": "A collection of arguments for invoking get4via6.\n",
+        "properties": {
+          "cidr": {
+            "type": "string"
+          },
+          "site": {
+            "type": "number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cidr",
+          "site"
+        ]
+      },
+      "outputs": {
+        "description": "A collection of values returned by get4via6.\n",
+        "properties": {
+          "cidr": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipv6": {
+            "type": "string"
+          },
+          "site": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "cidr",
+          "id",
+          "ipv6",
+          "site"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getAcl:getAcl": {
+      "outputs": {
+        "description": "A collection of values returned by getAcl.\n",
+        "properties": {
+          "hujson": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "json": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hujson",
+          "id",
+          "json"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getDevice:getDevice": {
+      "inputs": {
+        "description": "A collection of arguments for invoking getDevice.\n",
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "waitFor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputs": {
+        "description": "A collection of values returned by getDevice.\n",
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "authorized": {
+            "type": "boolean"
+          },
+          "blocksIncomingConnections": {
+            "type": "boolean"
+          },
+          "clientVersion": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isExternal": {
+            "type": "boolean"
+          },
+          "keyExpiryDisabled": {
+            "type": "boolean"
+          },
+          "lastSeen": {
+            "type": "string"
+          },
+          "machineKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "nodeKey": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tailnetLockError": {
+            "type": "string"
+          },
+          "tailnetLockKey": {
+            "type": "string"
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string"
+          },
+          "waitFor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "addresses",
+          "authorized",
+          "blocksIncomingConnections",
+          "clientVersion",
+          "created",
+          "expires",
+          "id",
+          "isExternal",
+          "keyExpiryDisabled",
+          "lastSeen",
+          "machineKey",
+          "nodeId",
+          "nodeKey",
+          "os",
+          "tags",
+          "tailnetLockError",
+          "tailnetLockKey",
+          "updateAvailable",
+          "user"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getDevices:getDevices": {
+      "inputs": {
+        "description": "A collection of arguments for invoking getDevices.\n",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/getDevicesDevice:getDevicesDevice"
+            }
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/getDevicesFilter:getDevicesFilter"
+            }
+          },
+          "namePrefix": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputs": {
+        "description": "A collection of values returned by getDevices.\n",
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/types/tailscale:index/getDevicesDevice:getDevicesDevice"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/types/tailscale:index/getDevicesFilter:getDevicesFilter"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "namePrefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getService:getService": {
+      "inputs": {
+        "description": "A collection of arguments for invoking getService.\n",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ]
+      },
+      "outputs": {
+        "description": "A collection of values returned by getService.\n",
+        "properties": {
+          "addrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "addrs",
+          "comment",
+          "id",
+          "name",
+          "ports",
+          "tags"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getUser:getUser": {
+      "inputs": {
+        "description": "A collection of arguments for invoking getUser.\n",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "loginName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputs": {
+        "description": "A collection of values returned by getUser.\n",
+        "properties": {
+          "created": {
+            "type": "string"
+          },
+          "currentlyConnected": {
+            "type": "boolean"
+          },
+          "deviceCount": {
+            "type": "number"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeen": {
+            "type": "string"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "profilePicUrl": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tailnetId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created",
+          "currentlyConnected",
+          "deviceCount",
+          "displayName",
+          "lastSeen",
+          "profilePicUrl",
+          "role",
+          "status",
+          "tailnetId",
+          "type"
+        ],
+        "type": "object"
+      }
+    },
+    "tailscale:index/getUsers:getUsers": {
+      "inputs": {
+        "description": "A collection of arguments for invoking getUsers.\n",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/tailscale:index/getUsersUser:getUsersUser"
+            }
+          }
+        },
+        "type": "object"
+      },
+      "outputs": {
+        "description": "A collection of values returned by getUsers.\n",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/types/tailscale:index/getUsersUser:getUsersUser"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "parameterization": {
+    "baseProvider": {
+      "name": "terraform-provider",
+      "version": "1.4.0"
+    },
+    "parameter": "eyJyZW1vdGUiOnsidXJsIjoicmVnaXN0cnkub3BlbnRvZnUub3JnL3RhaWxzY2FsZS90YWlsc2NhbGUiLCJ2ZXJzaW9uIjoiMC4zMC4wIn19"
+  }
+}
