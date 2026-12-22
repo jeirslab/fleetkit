@@ -14,7 +14,7 @@ import pytest
 
 import fakes
 from fakes import POOL
-from fleetkit_cli import adopt, backends, pipeline, render
+from fleetkit_cli import adopt, backends, infra, pipeline, render
 from fleetkit_cli.events import Emitter
 from fleetkit_cli.gitops import Repo, make_runner
 from fleetkit_cli.pipeline import DeployRequest
@@ -279,6 +279,49 @@ def test_the_passphrase_comes_from_the_declared_ref_into_a_temporary_file(estate
     assert "s3cret-passphrase" not in json.dumps(seen) and ev.redact("x s3cret-passphrase y") == "x [secret] y"
     backends._cleanup()
     assert not os.path.exists(f)
+
+
+def test_the_declared_passphrase_wins_over_the_environment_per_stack(estate, tmp_path, monkeypatch):
+    """INFRA-1395: one run reads stacks with different passphrases (adopt reads
+    every stack of the estate). A stack whose backend declares a passphrase gets
+    that one, and Pulumi never sees the environment's; a stack that declares
+    none falls back to the environment's."""
+    tenant = root(tmp_path, "tenant", "declared-pp\n")
+    sops = tmp_path / "sops"
+    sops.write_text('#!/bin/sh\nfor a; do f=$a; done\ncat "$f"\n')
+    sops.chmod(0o755)
+    estate.s.sops, estate.s.passphrase = str(sops), "env-pp"
+    _, st = declare(estate, [tenant], secrets=(),
+                    backend={"type": "local", "path": "state",
+                             "passphraseSecret": {"path": SECRET, "extract": ["pp"]}})
+    ev = Emitter(lambda e: None)
+    env = backends.env_for(estate.s, "mini-guests", st["backend"], ev, st)
+    assert "PULUMI_CONFIG_PASSPHRASE" not in env
+    assert open(env["PULUMI_CONFIG_PASSPHRASE_FILE"]).read() == "declared-pp"
+    other = backends.env_for(estate.s, "other", {"type": "local", "path": "state"}, ev, st)
+    assert other["PULUMI_CONFIG_PASSPHRASE"] == "env-pp" and "PULUMI_CONFIG_PASSPHRASE_FILE" not in other
+    # Declared but not decryptable on this machine: the environment's, said so.
+    seen_ev = []
+    bad = {"type": "local", "path": "state", "passphraseSecret": {"path": "nowhere.yaml", "extract": ["pp"]}}
+    fb = backends.env_for(estate.s, "far", bad, Emitter(seen_ev.append), st)
+    assert fb["PULUMI_CONFIG_PASSPHRASE"] == "env-pp" and "PULUMI_CONFIG_PASSPHRASE_FILE" not in fb
+    assert any(e.get("source") == "environment" for e in seen_ev)
+    # The caller's own passphrase variables do not reach the Pulumi process.
+    monkeypatch.setenv("PULUMI_CONFIG_PASSPHRASE", "env-pp")
+    seen = {}
+
+    class P:
+        def __init__(self, args, env, **kw):
+            seen.update(env)
+            raise RuntimeError("stop")
+    monkeypatch.setattr(infra.subprocess, "Popen", P)
+    cmd = infra.OwnedPulumi.__new__(infra.OwnedPulumi)
+    cmd.command, cmd._procs, cmd._lock = "pulumi", [], __import__("threading").Lock()
+    with pytest.raises(RuntimeError):
+        cmd.run(["version"], str(tmp_path), env)
+    assert "PULUMI_CONFIG_PASSPHRASE" not in seen and seen["PULUMI_CONFIG_PASSPHRASE_FILE"] == \
+        env["PULUMI_CONFIG_PASSPHRASE_FILE"]
+    backends._cleanup()
 
 
 def test_no_passphrase_anywhere_is_refused(estate, tmp_path):

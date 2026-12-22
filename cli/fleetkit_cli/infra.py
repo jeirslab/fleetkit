@@ -172,7 +172,10 @@ class OwnedPulumi(PulumiCommand):
             on_error: Any = None) -> CommandResult:
         if "--non-interactive" not in args:
             args.append("--non-interactive")
-        env = {**os.environ, **additional_env, "PULUMI_AUTOMATION_API": "true"}
+        # The passphrase is the stack's (backends.env_for), never the caller's
+        # left over: Pulumi takes PULUMI_CONFIG_PASSPHRASE before the _FILE.
+        outer = {k: v for k, v in os.environ.items() if not k.startswith("PULUMI_CONFIG_PASSPHRASE")}
+        env = {**outer, **additional_env, "PULUMI_AUTOMATION_API": "true"}
         if os.path.isabs(self.command):
             env = _fixup_path(env, os.path.dirname(self.command))
         out: list[str] = []
