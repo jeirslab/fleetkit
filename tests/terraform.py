@@ -143,7 +143,7 @@ IDMAP = [
 ]
 # Per estate: (resource type, name) -> argument -> the exact rendered value.
 EXPECT = {"gaps": {
-    (LXC, "mapped"): {"idmap": IDMAP},
+    (LXC, "mapped"): {"idmap": IDMAP, "disk": {"datastore_id": "local", "replicate": True, "size": 8}},
     (LXC, "conf"): {
         "console": {"type": "console"},
         "pool_id": "gpool",
