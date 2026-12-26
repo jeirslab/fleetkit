@@ -531,6 +531,7 @@ _: {
             {
               role = "root";
               size = 8;
+              replicate = true;
             }
           ];
         };

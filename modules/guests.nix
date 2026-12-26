@@ -325,6 +325,7 @@ let
       size = nullable diskSize "GiB (int) or \"<n>M|G|T\" -> lxc disk.size / vm disk.size (GiB number), mount_point.size (string).";
       path = nullable types.str "lxc mount only: mount_point.path inside the container.";
       backup = nullable types.bool "lxc mount: mount_point.backup; vm: disk.backup.";
+      replicate = nullable types.bool "lxc only: disk.replicate (root) / mount_point.replicate (mount).";
       readOnly = nullable types.bool "lxc mount only: mount_point.read_only.";
       quota = nullable types.bool "lxc only: disk.quota / mount_point.quota.";
       shared = nullable types.bool "lxc mount only: mount_point.shared.";
@@ -348,6 +349,7 @@ let
     "path"
     "readOnly"
     "quota"
+    "replicate"
     "shared"
     "mountOptions"
   ];
@@ -909,13 +911,13 @@ let
             {
               datastore_id = lastSeg (diskDs k root);
               size = sizeGiB root.size;
-              inherit (root) quota;
+              inherit (root) quota replicate;
               mount_options = root.mountOptions;
             };
         mount_point = map (m: {
           volume = lastSeg (diskDs k m);
           size = sizeStr m.size;
-          inherit (m) path backup quota shared;
+          inherit (m) path backup quota shared replicate;
           read_only = m.readOnly;
           mount_options = m.mountOptions;
         }) (filter (x: x.role == "mount") g.disks);
