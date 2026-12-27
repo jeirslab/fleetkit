@@ -7,6 +7,7 @@
   fleetkit adopt ESTATE [options]        import what already exists into state
   fleetkit forget ESTATE STACK URN       drop a resource the program no longer has from state
   fleetkit rehome ESTATE STACK KEY       record a guest moved by hand to another node, without a replace
+  fleetkit unlock ESTATE STACK           release the lock a dead run left on a stack
   fleetkit serve [--listen ...]          the same deploys over HTTP (api.py)
   fleetkit tools [list|check|NAME ...]   the repo's custom tools (tools_main.py)
   fleetkit tailnet versions [options]    Tailscale client versions of the tailnets (tailnet.py)
@@ -29,6 +30,7 @@ import click
 from . import adopt as adoption
 from . import forget as forgetting
 from . import rehome as rehoming
+from . import unlock as unlocking
 from . import guard, pipeline, render
 from .events import Cancelled, Emitter
 from .settings import Settings, SettingsError
@@ -389,6 +391,48 @@ def rehome_cmd(ctx: click.Context, estate: str, stack: str, key: str, accept_upd
             click.echo(line)
     if report["apply"] and not report["rehomed"]:
         ctx.exit(1)
+
+
+@cli.command("unlock")
+@click.argument("estate")
+@click.argument("stack")
+@click.option("--apply", "apply_", is_flag=True, help="Release it. Without it: the report only.")
+@click.option("--json", "as_json", is_flag=True, help="The report as one JSON document on stdout.")
+@click.pass_context
+def unlock_cmd(ctx: click.Context, estate: str, stack: str, apply_: bool, as_json: bool) -> None:
+    """Release the lock a dead run left on a stack (`pulumi cancel`); the state is not written.
+
+    Only when the run that holds it is dead: the refusal of the blocked deploy
+    names its user, host, pid and time, and this releases every lock of the
+    stack. Refused when the state has pending operations."""
+    s = _settings(ctx)
+
+    def sink(e: dict) -> None:  # stdout carries the report only
+        if e["kind"] == "log":
+            click.echo(f"  {e['stage']:>6} | {e['line']}", err=True)
+        elif e["kind"] in ("diagnostic", "error", "failed-step"):
+            rest = {k: v for k, v in e.items() if k not in ("ts", "stage", "kind", "trace")}
+            click.secho(f"[{e['stage']}] {e['kind']} {json.dumps(rest)}", fg="red", err=True)
+
+    ev = Emitter(sink)
+    try:
+        with _signals(ev):
+            report = unlocking.run(s, estate, stack, ev, apply_)
+    except Cancelled as e:
+        raise _cancelled(e)
+    except KeyboardInterrupt:
+        ev.cancel()
+        raise click.ClickException("interrupted")
+    except Exception as e:  # noqa: BLE001 - shown as the command's error
+        if ev.cancelled:
+            raise click.ClickException(ev.redact(f"cancelled ({type(e).__name__}: {e})"))
+        known = isinstance(e, (unlocking.UnlockError, guard.GuardError, render.RenderError))
+        raise click.ClickException(ev.redact(str(e) if known else f"{type(e).__name__}: {e}"))
+    if as_json:
+        click.echo(json.dumps(report, indent=1))
+    else:
+        for line in unlocking.text(report):
+            click.echo(line)
 
 
 @cli.command()
