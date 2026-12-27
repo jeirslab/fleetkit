@@ -967,6 +967,21 @@ with `adoption.unrecorded = "apply"`, which reboots it) is refused unless
 `--accept-update`; with `"ignore"` the adoption is clean. Run it where the
 stack's state is reachable, with no deploy running (Pulumi's lock). CLI only.
 
+## Releasing a dead run's lock (`fleetkit unlock`, `cli/fleetkit_cli/unlock.py`)
+
+A run that was killed leaves its lock on the stack, and every later deploy is
+refused with the holder's user, host, pid and time. Once that run is known to
+be dead:
+
+```sh
+fleetkit unlock homelab homelab-guests           # the report only
+fleetkit unlock homelab homelab-guests --apply   # `pulumi cancel`: every lock of this stack
+```
+
+Nothing stops a run that is still alive: it would go on writing the state
+unguarded. Refused when the state holds pending operations; fails when the
+state changed while the lock was released. CLI only.
+
 ## GitOps (`fleetkit serve --repo`, `cli/fleetkit_cli/gitops.py`)
 
 The branch is the desired state, and the server deploys it on itself:
