@@ -8,7 +8,8 @@
 #     nixpkgs;                # the nixpkgs the estate's modules are written for
 #     modules ? [ ];          # modules every node gets
 #     specialArgs ? { };      # the tenant's app inputs
-#     network ? "lan";        # the network whose address is the deploy target
+#     network ? "lan";        # the network whose address is the deploy target, or a list: the
+#                             # first one the guest has an address on
 #     system ? "x86_64-linux";
 #   } -> { meta; <guest> = <node module>; }
 #
@@ -46,10 +47,14 @@ let
   targetHostOf =
     name: guest:
     let
-      addr = if site != null then guest.address else guest.ipv4.${network} or null;
+      addr =
+        if site != null then
+          guest.address
+        else
+          lib.findFirst (a: a != null) null (map (n: guest.ipv4.${n} or null) (lib.toList network));
     in
     if addr == null then
-      throw "mkHive: guest '${name}' of estate '${estate}' has no address on network '${network}'"
+      throw "mkHive: guest '${name}' of estate '${estate}' has no address on network '${lib.concatStringsSep "' or '" (lib.toList network)}'"
     else
       addr;
 in
