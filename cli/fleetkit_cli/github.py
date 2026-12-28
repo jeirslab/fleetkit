@@ -112,12 +112,15 @@ class GitHub:
         # Needs actions:read; without it names stay bare, as before this lookup.
         wf: dict[int, str] = {}
         wpath: dict[int, tuple[str, str]] = {}
+        heads: set[tuple[str, str]] = set()  # (head repository, branch) of the pull_request runs
         try:
             wpage = 1
             while True:
                 got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
                 wf.update({r["check_suite_id"]: r["name"] for r in got})
                 wpath.update({r["check_suite_id"]: (r["path"], r.get("event", "")) for r in got if r.get("path")})
+                heads |= {((r.get("head_repository") or {}).get("full_name", ""), r.get("head_branch") or "")
+                          for r in got if str(r.get("event", "")).startswith("pull_request")}
                 if len(got) < 100:
                     break
                 wpage += 1
@@ -127,17 +130,22 @@ class GitHub:
         # suite (a title edit re-runs ticket-key), so the newest run of one file counts.
         # The event is in the key: a workflow_dispatch run skips pull_request-only jobs and
         # must not replace the pull request's red one (the price: a red or pending run of
-        # another event on the commit also holds it). Only while exactly one pull request
-        # (open or closed, a fork's too) has the commit: a run does not name the one that
-        # started it, so with two the suite stays the key and the worst wins, as before.
-        try:
-            prs = self._req("GET", f"/repos/{repo}/commits/{sha}/pulls?state=all&per_page=100")
-            # Lists every pull request that contains the commit (a release PR too); only
-            # those whose head is the commit run its workflows.
-            single = isinstance(prs, list) and len(prs) < 100 and \
-                sum(1 for pr in prs if (pr.get("head") or {}).get("sha") == sha) == 1
-        except GitHubError:
-            single = False
+        # another event on the commit also holds it). A run does not name the pull request
+        # that started it, so this holds only while one can have: every pull_request run
+        # comes from one head branch (a fork's run names the fork) and exactly one pull
+        # request of that branch, open or closed, has the commit as its head. Otherwise
+        # the suite stays the key and the worst wins, as before.
+        single = False
+        if len(heads) == 1:
+            (head_repo, branch), = heads
+            try:
+                prs = self._req("GET", f"/repos/{repo}/pulls?state=all&per_page=100"
+                                       f"&head={quote(head_repo.split('/')[0] + ':' + branch, safe='')}")
+                single = isinstance(prs, list) and len(prs) < 100 and \
+                    sum(1 for pr in prs if (pr.get("head") or {}).get("sha") == sha
+                        and ((pr.get("head") or {}).get("repo") or {}).get("full_name") == head_repo) == 1
+            except GitHubError:
+                single = False
         if not single:
             wpath = {}
         # Across files the worst wins below, so a second workflow that takes the same
