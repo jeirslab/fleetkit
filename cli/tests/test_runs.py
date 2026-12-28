@@ -657,6 +657,21 @@ def test_github_token_file_is_read_for_every_request(tmp_path):
     assert GitHub("plain")._token() == "plain"
 
 
+def test_server_starts_before_the_token_file_is_minted(tmp_path, monkeypatch):
+    """INFRA-1124: after a boot whose mint failed the file is missing; the
+    server starts anyway and reads it once the timer mints it."""
+    f = tmp_path / "write-token"
+    monkeypatch.delenv("FLEETKIT_GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("FLEETKIT_GITHUB_TOKEN_FILE", str(f))
+    monkeypatch.setenv("FLEETKIT_REPO", "https://example.invalid/x.git")
+    monkeypatch.setenv("PULUMI_CONFIG_PASSPHRASE", "p")
+    g = Settings.from_env(state_dir=str(tmp_path)).git
+    assert g.github_token == "" and g.github_token_file == str(f)
+    gh = GitHub(g.github_token, token_file=g.github_token_file)
+    f.write_text("minted\n")
+    assert gh._token() == "minted"
+
+
 def test_pipeline_settings_take_a_protected_node_but_no_tag_or_glob(tmp_path, monkeypatch):
     s = Settings(flake=None, state_dir=tmp_path, passphrase="p",
                  git=GitSettings(url="x", branch="unstable", github_token="t", trigger="verified"))

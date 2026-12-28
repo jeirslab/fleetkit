@@ -24,6 +24,17 @@ def _read_secret(name: str) -> str | None:
     return None
 
 
+def _read_secret_if_there(name: str) -> str | None:
+    """The file NAME names, "" while it does not exist; None when NAME is unset."""
+    path = os.environ.get(name)
+    if not path:
+        return None
+    try:
+        return Path(path).read_text().strip()
+    except FileNotFoundError:
+        return ""
+
+
 @dataclass
 class GitSettings:
     url: str
@@ -92,7 +103,10 @@ class Settings:
                 webhook_secret=_read_secret("FLEETKIT_WEBHOOK_SECRET"),
                 push_mode=os.environ.get("FLEETKIT_PUSH_MODE", "deploy"),
                 trigger=os.environ.get("FLEETKIT_TRIGGER", "push"),
-                github_token=_read_secret("FLEETKIT_GITHUB_TOKEN"),
+                # A minted token file may not exist yet at boot (INFRA-1124): start
+                # anyway, GitHub._token reads it again for every request.
+                github_token=os.environ.get("FLEETKIT_GITHUB_TOKEN") or _read_secret_if_there(
+                    "FLEETKIT_GITHUB_TOKEN_FILE"),
                 github_token_file=None if os.environ.get("FLEETKIT_GITHUB_TOKEN")
                 else os.environ.get("FLEETKIT_GITHUB_TOKEN_FILE") or None,
                 github_api=os.environ.get("FLEETKIT_GITHUB_API", "https://api.github.com"),

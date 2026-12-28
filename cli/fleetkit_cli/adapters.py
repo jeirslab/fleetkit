@@ -155,7 +155,7 @@ def pipeline(s: Settings, repo: Any, manager: JobManager) -> Any:
 
     g = s.git
     assert g is not None
-    if not g.github_token:
+    if g.github_token is None:
         raise ValueError("FLEETKIT_TRIGGER=verified needs FLEETKIT_GITHUB_TOKEN(_FILE): the merge guard asks GitHub")
     env = os.environ.get
     split = lambda v: tuple(x for x in (env(v) or "").split(",") if x)  # noqa: E731
