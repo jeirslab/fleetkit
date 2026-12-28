@@ -93,12 +93,13 @@ trial)
     [ $rc = 0 ] || { back "activation exited $rc: $(grep -v '^$' "$S.log" | tail -n 3)"; exit 0; }
   fi
   say checking
-  end=$((SECONDS + CHECK_TIMEOUT)) passed=0
+  end=$((SECONDS + CHECK_TIMEOUT)) passed=0 why=
   while :; do
     wrong=$(check)
-    if [ -z "$wrong" ]; then passed=$((passed + 1)); else passed=0; fi
+    # What was wrong last is the reason, also when this look found nothing.
+    if [ -z "$wrong" ]; then passed=$((passed + 1)); else passed=0 why=$wrong; fi
     [ $passed -lt 2 ] || break
-    [ $SECONDS -lt $end ] || { back "$wrong"; exit 0; }
+    [ $SECONDS -lt $end ] || { back "${why:-the checks did not pass twice in time}"; exit 0; }
     sleep 3
   done
   say waiting

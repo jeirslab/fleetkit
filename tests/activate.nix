@@ -43,7 +43,7 @@ builtins.mapAttrs
                   wantedBy = [ "multi-user.target" ];
                   serviceConfig.Restart = "always";
                   serviceConfig.RestartSec = 5;
-                  script = "exit 1";
+                  script = "sleep 2; exit 1"; # late enough for the activation to call it started
                 };
                 # Works, says its own checks, and nobody can reach it.
                 cutoff.networking.firewall.extraCommands = "ip46tables -I nixos-fw 1 -i eth1 -j DROP";
