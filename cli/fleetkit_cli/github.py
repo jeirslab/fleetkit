@@ -108,22 +108,49 @@ class GitHub:
         st = self._req("GET", f"/repos/{repo}/commits/{sha}/status?per_page=100") or {}
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
-        # check suite -> workflow name: a check run does not carry its workflow.
+        # check suite -> workflow name and file: a check run does not carry its workflow.
         # Needs actions:read; without it names stay bare, as before this lookup.
         wf: dict[int, str] = {}
+        wpath: dict[int, tuple[str, str]] = {}
+        heads: set[tuple[str, str]] = set()  # (head repository, branch) of the pull_request runs
         try:
             wpage = 1
             while True:
                 got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
                 wf.update({r["check_suite_id"]: r["name"] for r in got})
+                wpath.update({r["check_suite_id"]: (r["path"], r.get("event", "")) for r in got if r.get("path")})
+                heads |= {((r.get("head_repository") or {}).get("full_name", ""), r.get("head_branch") or "")
+                          for r in got if str(r.get("event", "")).startswith("pull_request")}
                 if len(got) < 100:
                     break
                 wpage += 1
         except GitHubError:
-            wf = {}
-        # Newest per (app, check suite, name): a re-run stays in its suite. Across
-        # suites the worst wins below, so a second workflow that takes the same
+            wf, wpath = {}, {}
+        # Newest per (app, workflow file and event, name): every event starts a new check
+        # suite (a title edit re-runs ticket-key), so the newest run of one file counts.
+        # The event is in the key: a workflow_dispatch run skips pull_request-only jobs and
+        # must not replace the pull request's red one (the price: a red or pending run of
+        # another event on the commit also holds it). A run does not name the pull request
+        # that started it, so this holds only while one can have: every pull_request run
+        # comes from one head branch (a fork's run names the fork) and exactly one pull
+        # request of that branch, open or closed, has the commit as its head. Otherwise
+        # the suite stays the key and the worst wins, as before.
+        single = False
+        if len(heads) == 1:
+            (head_repo, branch), = heads
+            try:
+                prs = self._req("GET", f"/repos/{repo}/pulls?state=all&per_page=100"
+                                       f"&head={quote(head_repo.split('/')[0] + ':' + branch, safe='')}")
+                single = isinstance(prs, list) and len(prs) < 100 and \
+                    sum(1 for pr in prs if (pr.get("head") or {}).get("sha") == sha
+                        and ((pr.get("head") or {}).get("repo") or {}).get("full_name") == head_repo) == 1
+            except GitHubError:
+                single = False
+        if not single:
+            wpath = {}
+        # Across files the worst wins below, so a second workflow that takes the same
         # `name:` (a PR author picks it) cannot hide a red run with a later green one.
+        # Without the file (no actions:read) the suite stands in: stricter, never looser.
         newest: dict[tuple[str, Any, str], tuple[dict[str, Any], str | None, str | None]] = {}
         page = 1
         while True:
@@ -132,7 +159,7 @@ class GitHub:
             for c in runs:
                 suite = (c.get("check_suite") or {}).get("id")
                 w = wf.get(suite)
-                k = ((c.get("app") or {}).get("slug", ""), suite, f"{w} / {c['name']}" if w else c["name"])
+                k = ((c.get("app") or {}).get("slug", ""), wpath.get(suite, suite), f"{w} / {c['name']}" if w else c["name"])
                 if k not in newest or c["id"] > newest[k][0]["id"]:
                     newest[k] = (c, c["name"] if w else None, w)
             if len(runs) < 100:

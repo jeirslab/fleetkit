@@ -805,12 +805,89 @@ def test_github_checks_a_second_workflow_named_alike_cannot_hide_red(monkeypatch
         if "/status" in path:
             return {"statuses": []}
         if "/actions/runs" in path:  # evil.yml declares `name: ci` too
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "ci"}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci", "path": ".github/workflows/ci.yml"},
+                                      {"check_suite_id": 2, "name": "ci", "path": ".github/workflows/evil.yml"}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
     out = gh.checks("acme/estate", "abc")
     assert out["ci / flake checks"] == "failure" and out["flake checks"] == "failure"
+
+
+def test_github_checks_a_later_event_of_the_same_workflow_clears_red(monkeypatch):
+    # A PR opened without its key fails ticket-key; the title edit starts a new suite, green.
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/pulls" in path:
+            return [{"number": 7, "head": {"sha": "abc", "repo": {"full_name": "acme/estate"}}},
+                    {"number": 5, "head": {"sha": "older", "repo": {"full_name": "acme/estate"}}}]
+        if "/actions/runs" in path:
+            f = ".github/workflows/ticket-key.yml"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request", "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request", "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ticket-key / ticket-key"] == "success" and out["ticket-key"] == "success"
+
+
+def test_github_checks_a_dispatched_run_that_skips_cannot_hide_red(monkeypatch):
+    # The PR's run is red; a workflow_dispatch of the same file skips the pull_request-only job.
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "protected guests", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "protected guests", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "skipped"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/pulls" in path:
+            return [{"number": 7, "head": {"sha": "abc", "repo": {"full_name": "acme/estate"}}},
+                    {"number": 5, "head": {"sha": "older", "repo": {"full_name": "acme/estate"}}}]
+        if "/actions/runs" in path:
+            f = ".github/workflows/ci.yml"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci", "path": f, "event": "pull_request", "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"},
+                                      {"check_suite_id": 2, "name": "ci", "path": f, "event": "workflow_dispatch", "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ci / protected guests"] == "failure" and out["protected guests"] == "failure"
+
+
+def test_github_checks_another_pull_request_on_the_same_commit_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"},
+            {"id": 30, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 3},
+             "conclusion": "skipped"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/pulls" in path:  # a second PR (or a fork's) with the same commit
+            return [{"number": 7, "head": {"sha": "abc", "repo": {"full_name": "acme/estate"}}},
+                    {"number": 8, "head": {"sha": "abc", "repo": {"full_name": "acme/estate"}}}]
+        if "/actions/runs" in path:
+            f, ev = ".github/workflows/ticket-key.yml", "pull_request"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": ev, "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": ev, "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"},
+                                      {"check_suite_id": 3, "name": "ticket-key", "path": f, "event": ev, "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    assert gh.checks("acme/estate", "abc")["ticket-key"] == "failure"
 
 
 def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
@@ -997,3 +1074,30 @@ else:
     # A node that answered before the timeout counts; one that did not stays unknown.
     out = nixos.changes(s, "nj", Emitter(events.append), ["slow-4", "web-1"], tmp_path, timeout=2)
     assert out["slow-4"]["live"] == "/nix/store/a-system" and out["web-1"]["live"] is None
+
+
+def test_github_checks_a_fork_pull_request_on_the_same_commit_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "skipped"}]
+    asked = []
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/pulls" in path:
+            asked.append(path)
+            return [{"number": 7, "head": {"sha": "abc", "repo": {"full_name": "acme/estate"}}}]
+        if "/actions/runs" in path:
+            f = ".github/workflows/ticket-key.yml"
+            return {"workflow_runs": [
+                {"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request",
+                 "head_repository": {"full_name": "acme/estate"}, "head_branch": "INFRA-7-x"},
+                {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request",
+                 "head_repository": {"full_name": "mallory/estate"}, "head_branch": "INFRA-7-x"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    assert gh.checks("acme/estate", "abc")["ticket-key"] == "failure" and asked == []
