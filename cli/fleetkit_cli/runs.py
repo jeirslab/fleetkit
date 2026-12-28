@@ -11,9 +11,11 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             check-run names) are green on its head, descends from stable, and is
             newer than the last commit a run deployed.
   queue     one run per repository. Merges that arrive meanwhile queue; the next
-            run takes the newest and covers the whole range stable..sha. Every
-            first-parent commit of that range must pass the same guard: a direct
-            push folded into a later merge stops the run for a person.
+            run takes the newest and covers the whole range stable..sha, so a
+            merge queued behind a newer one gets no run of its own. Every
+            first-parent commit of that range must pass the same guard, asked
+            again when the run starts: a refused merge whose checks are green by
+            then rides along, a direct push stops the run for a person.
   run       preview every estate; a delete or replace, a guard refusal, or any
             change to a resource matching FLEETKIT_PROTECT stops the run
             (needs-operator) before anything is applied. So does a protected
@@ -25,12 +27,14 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             FLEETKIT_VERIFIED_ON selects (none by default), less the protected
             ones whose toplevel does not change: those are never touched.
   verdict   POST /v1/runs/{id}/verdict. pass: fast-forward stable to the run's
-            commit, comment the evidence on each ticket, set it done. fail:
+            commit, comment the evidence on each ticket, set it done (not one
+            labelled needs-measurement: it stays as it is). fail:
             preview and redeploy the stable commit (the same gate as a run),
             open a pull request reverting the range on the deploy branch, reopen
             each ticket with the findings, dispatch work.requested; the queue
-            waits until that revert is merged (by a person or an agent; its
-            checks gate it like any merge). A ticket labelled no-auto-revert, a
+            waits until that revert is merged. The server merges it itself once
+            its required checks are green (INFRA-1101); a required check that
+            fails stops the queue (needs-operator, alerted). A ticket labelled no-auto-revert, a
             revert that conflicts, or a rollback the gate stops waits for a
             person instead.
   timeout   no verdict within FLEETKIT_REVIEW_TIMEOUT seconds (default 1800):
@@ -39,7 +43,10 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
 
 A stopped queue moves again with POST /v1/runs/{id}/resolve (a person decided;
 `accept` vouches for a range the guard refused, `stable` moves stable to the
-run's commit) or /review (ask for a verdict again).
+run's commit) or /review (ask for a verdict again). With `accept`, `allow`
+({replace, delete, update, create}: names, as POST /v1/deploys takes them)
+approves those destructive or protected changes for the one run it queues: its
+deploy gate and apply carry them, a rollback never does (INFRA-1103).
 
 The adapters are interfaces: Forge (GitHub), Tracker (Jira), Runner (exec, http),
 Deployer (the server's JobManager), Git (the server's mirror); adapters.py has
@@ -75,6 +82,8 @@ class Forge(Protocol):
     def commit(self, repo: str, sha: str) -> dict[str, Any]: ...
     def fast_forward(self, repo: str, branch: str, sha: str) -> None: ...
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]: ...
+    def pull(self, repo: str, number: int) -> dict[str, Any]: ...
+    def merge_pull(self, repo: str, number: int, sha: str) -> None: ...
 
 
 class Tracker(Protocol):
@@ -93,9 +102,11 @@ class Runner(Protocol):
 
 
 class Deployer(Protocol):
-    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...]) -> dict[str, Any]:
+    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...],
+               allow: Optional[dict[str, list[str]]] = None) -> dict[str, Any]:
         """-> {"state": job state, "job": id, "result": ..., "error": ...}; waits for the end.
-        `on`: the Colmena nodes (empty: no NixOS stage)."""
+        `on`: the Colmena nodes (empty: no NixOS stage). `allow`: op -> names the
+        operator approved for this run (DeployRequest.allow_<op>)."""
         ...
 
 
@@ -238,7 +249,7 @@ class Pipeline:
             self.alert(f"fleetkit: {source}: {sha[:12]} could not be checked, nothing queued: {e}")
             raise
         if why:
-            r = self._new(sha, pr, "refused")
+            r = self._new(sha, pr, "refused", reason=why)  # in the run list, not only its log
             self._set(r, "refused", f"{source}: {why}; nothing deploys", alert=True)
             return {"refused": why, "run": self.get(r["id"])}
         self._green([sha])
@@ -249,7 +260,7 @@ class Pipeline:
             if undone is not None:
                 self._remember(self.reverted, [*undone, sha])
             for r in self.runs.values():
-                if r["state"] == "reverting" and r.get("revert_pr") == pr:
+                if r["state"] in ("reverting", "needs-operator") and r.get("revert_pr") == pr:
                     self._set(r, "failed", f"the revert (#{pr}) is merged")
             # Checked again under the lock: two deliveries of one merge race.
             dup = self._duplicate(sha)
@@ -343,7 +354,8 @@ class Pipeline:
                     dropped = f"fleetkit: queued {q['sha'][:12]} dropped: not ahead of {self.stable} {base[:12]}"
                 r = None
             else:
-                r = self._new(q["sha"], q["pr"], "previewing", base=base, retry_of=q.get("retry_of"))
+                r = self._new(q["sha"], q["pr"], "previewing", base=base, retry_of=q.get("retry_of"),
+                              **({"allow": q["allow"]} if q.get("allow") else {}))
                 self._update(r, f"range {base[:12]}..{q['sha'][:12]} ({q['source']})")
         if r is None:
             if dropped:
@@ -364,8 +376,9 @@ class Pipeline:
         """Preview every estate at `sha`: -> why a person is needed, else None.
         Sets r["skip_nodes"]: the protected nodes the apply leaves alone."""
         self._update(r, None, skip_nodes=[])
+        allow = r.get("allow") if what == "deploy" else None  # approved for this run's change, never a rollback
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on)
+            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on, **({"allow": allow} if allow else {}))
             self._update(r, None, jobs={**r.get("jobs", {}), f"{what}-preview:{e}": out.get("job")})
             if out["state"] != "succeeded":
                 return f"{what} preview of {e} {out['state']}: {out.get('error')}"
@@ -378,7 +391,7 @@ class Pipeline:
                 self._update(r, f"{what} preview of {e}: NixOS toplevels change on {', '.join(moved) or 'no node'}"
                                 f"{'; not applied to ' + ', '.join(keep) if keep else ''}",
                              skip_nodes=sorted({*r.get('skip_nodes', []), *keep}))
-            hits = self.needs_operator(out.get("result") or {})
+            hits = self.needs_operator(out.get("result") or {}, allow)
             if hits:
                 return f"{what} of {e} needs a person: {'; '.join(hits)}"
         return None
@@ -387,8 +400,9 @@ class Pipeline:
         # From the first estate on, the estates no longer all run one commit.
         self._update(r, None, applied=None)
         on = tuple(n for n in self.nixos_on if n not in r.get("skip_nodes", []))
+        allow = r.get("allow") if what == "deploy" else None
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=False, on=on)
+            out = self.deployer.deploy(e, sha, preview=False, on=on, **({"allow": allow} if allow else {}))
             # What is where: each estate's outcome is in the run's log.
             with self.lock:
                 if what == "deploy":
@@ -424,10 +438,13 @@ class Pipeline:
                      tickets=tickets, deadline=self.clock() + self.timeout, state="reviewing")
         self._dispatch("review.requested", r)
 
-    def needs_operator(self, result: dict[str, Any]) -> list[str]:
+    def needs_operator(self, result: dict[str, Any], allow: Optional[dict[str, list[str]]] = None) -> list[str]:
         """What in a preview's result stops a run: a refusal, a delete or
         replace, a change to a protected resource (Pulumi plan), a protected
-        node whose toplevel changes or cannot be compared (NixOS)."""
+        node whose toplevel changes or cannot be compared (NixOS). A plan change
+        whose key (or stack/key) the operator approved for its op in `allow` does not."""
+        allow = allow or {}
+        ok = lambda op, st, key: key in allow.get(op, ()) or f"{st}/{key}" in allow.get(op, ())  # noqa: E731
         hits = [f"refused {x['op']} {st}/{x['key']}" for st, xs in (result.get("refused") or {}).items() for x in xs]
         if self.nixos_on and "nixos_changes" not in result:
             hits.append("the NixOS toplevels were not compared with the live ones")
@@ -438,9 +455,12 @@ class Pipeline:
         for st, changes in (result.get("plan") or {}).items():
             for c in changes:
                 name = f"{st}/{c['key']}"
-                if guard.family(c["op"]) in ("delete", "replace"):
-                    hits.append(f"{c['op']} {name}")
-                elif c["op"] != "same" and any(fnmatch.fnmatch(name, p) for p in self.protect):
+                fam = guard.family(c["op"]) or c["op"]
+                if fam in ("delete", "replace"):
+                    if not ok(fam, st, c["key"]):
+                        hits.append(f"{c['op']} {name}")
+                elif c["op"] != "same" and any(fnmatch.fnmatch(name, p) for p in self.protect) \
+                        and not ok(fam, st, c["key"]):
                     hits.append(f"{c['op']} {name} (protected)")
         return hits
 
@@ -506,9 +526,18 @@ class Pipeline:
             return
         note = f"Verified live by {r['verdict']['by']} ({self.url(r)}); {self.stable} is now {r['sha'][:12]}.\n\n" \
                f"{r['verdict']['evidence']}"
-        self._each_ticket(r, lambda t, k: (t.comment(k, note), t.set_state(k, self.done_state)))
+        self._each_ticket(r, lambda t, k: self._close(t, k, note))
         self._set(r, "passed", f"{self.stable} fast-forwarded to {r['sha'][:12]}")
         self.resume()
+
+    def _close(self, t: Tracker, k: str, note: str) -> None:
+        """A ticket labelled needs-measurement keeps its state: its effect is
+        measured over time, after the run (INFRA-1509)."""
+        if "needs-measurement" in ((t.get(k) or {}).get("labels") or []):
+            t.comment(k, note + "\n\nLeft open: labelled needs-measurement.")
+            return
+        t.comment(k, note)
+        t.set_state(k, self.done_state)
 
     def _no_auto_revert(self, r: dict[str, Any]) -> list[str]:
         """Tickets that forbid an automatic revert, or might: one the tracker
@@ -604,10 +633,44 @@ class Pipeline:
             else:
                 self._update(r, "the revert is still not merged", late=True)
                 self.alert(f"fleetkit run {r['id']}: revert {r.get('revert_url')} not merged; the queue waits")
+        with self.lock:
+            reverting = [r for r in self.runs.values() if r["state"] == "reverting" and r.get("revert_pr")]
+        for r in reverting:
+            self._merge_revert(r)
         # A queued merge whose start failed (a fetch) is tried again here.
         self.resume()
 
-    def resolve(self, rid: str, note: str, by: str, accept: bool = False, stable: bool = False) -> dict[str, Any]:
+    def _merge_revert(self, r: dict[str, Any]) -> None:
+        """Merge a failed run's revert once its required checks are green; a
+        failed one stops the queue for a person. Pending: asked again next tick.
+        The merge's push then reaches trigger() like any other."""
+        n = r["revert_pr"]
+        try:
+            pr = self.forge.pull(r["repo"], n)
+            if pr.get("merged") or pr.get("state") != "open":
+                return  # merged: its push moves the queue; closed: the late alert, then a person
+            head = (pr.get("head") or {}).get("sha", "")
+            made = (self.pending.get(str(n)) or [None])[-1]
+            if not self.required or head != made:
+                return  # only the revert the server pushed, and only behind checks; else a person merges it
+            checks = self.forge.checks(r["repo"], head)
+            failed = [f"{c}: {checks[c]}" for c in self.required
+                      if checks.get(c) in ("failure", "cancelled", "timed_out", "action_required", "error",
+                                           "startup_failure", "stale")]
+            if failed:
+                self._set(r, "needs-operator", f"the revert #{n} has required checks that failed "
+                          f"({', '.join(failed)}); not merged", alert=True, expect=("reverting",))
+                return
+            if all(checks.get(c) in OK_CHECK for c in self.required):
+                self.forge.merge_pull(r["repo"], n, head)
+                self._update(r, f"revert #{n} merged by the server: its required checks are green")
+        except Exception as e:  # noqa: BLE001 - asked again next tick; a revert left unmerged is alerted
+            if not r.get("merge_error"):
+                self._update(r, f"revert #{n} could not be merged: {e}", merge_error=True)
+                self.alert(f"fleetkit run {r['id']}: revert {r.get('revert_url')} could not be merged: {e}")
+
+    def resolve(self, rid: str, note: str, by: str, accept: bool = False, stable: bool = False,
+                allow: Optional[dict[str, list[str]]] = None) -> dict[str, Any]:
         """A person decided about a stopped run; the queue moves on. `accept`:
         the person vouches for the run's range (commits the guard refused) and
         the run's commit is queued again. `stable`: stable moves to the run's
@@ -618,7 +681,15 @@ class Pipeline:
                 raise ValueError(f"run {rid} is {r['state']}; nothing to resolve")
             if stable and accept:
                 raise ValueError("accept runs the commit again; stable says it is verified: one or the other")
-            if accept and r["state"] == "reverting":
+            allow = {op: list(v) for op, v in (allow or {}).items() if v}
+            if allow and not accept:
+                raise ValueError("allow approves changes of the run accept queues: it needs accept")
+            if allow and self.state.get("queued"):
+                raise ValueError("a newer merge is queued: its run would carry a range nobody previewed; "
+                                 "resolve without allow and approve on the run that stops")
+            if set(allow) - {"replace", "delete", "update", "create"}:
+                raise ValueError(f"allow takes replace, delete, update, create; not {sorted(allow)}")
+            if accept and (r["state"] == "reverting" or (r.get("verdict") or {}).get("verdict") == "fail"):
                 raise ValueError(f"run {rid} failed review and is being reverted; it is not run again")
             if stable and (r.get("verdict") or {}).get("verdict") == "fail":
                 raise ValueError(f"run {rid} failed review; stable does not move to it")
@@ -633,8 +704,10 @@ class Pipeline:
                 if not self.state.get("queued"):
                     self.state["queued"] = {"sha": r["sha"], "pr": r["pr"], "at": self.clock(),
                                             "source": f"accepted by {by}",
-                                            "retry_of": r.get("retry_of") or r["id"]}
+                                            "retry_of": r.get("retry_of") or r["id"],
+                                            **({"allow": allow} if allow else {})}
         self._set(r, "resolved", f"resolved by {by}{' (accepted)' if accept else ''}"
+                                 f"{f', approved for its run: {allow}' if allow else ''}"
                                  f"{f', {self.stable} moved' if stable else ''}: {note}")
         self.resume()
         return self.get(rid) or {}

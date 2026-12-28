@@ -47,7 +47,7 @@ from pulumi.automation import events as _events
 from pulumi.automation._cmd import CommandResult, PulumiCommand, _fixup_path
 from pulumi.automation.errors import create_command_error
 
-from . import ansible, guard, render
+from . import ansible, backends, github, guard, render
 from .events import Cancelled, Emitter
 from .settings import Settings
 
@@ -697,6 +697,7 @@ def _apply(s: Settings, wd: Path, stack: str, env: dict[str, str], ev: Emitter, 
         raise guard.GuardError(f"refused, nothing was applied: {stack}: the update plan {plan_file} changed "
                                f"between the plan and the up")
     st = open_stack(s, wd, stack, env, ev, install=False)
+    signed_deletes(s, wd, stack, program, planned["plan"], state(st), ev)
     p = guard.Plan(s.stack, program)
 
     def tripwire(entry: dict[str, Any], op: str) -> Optional[str]:
@@ -714,3 +715,73 @@ def _apply(s: Settings, wd: Path, stack: str, env: dict[str, str], ev: Emitter, 
     finally:
         plan_file.unlink(missing_ok=True)  # one plan, one up
     return counts, p
+
+
+REPO_FILE = "github:index/repositoryFile:RepositoryFile"
+_SOPS_EXPR = re.compile(r'^\$\{([^.}\[]+)\.data\["(.+)"\]\}$')
+
+
+def _program_value(s: Settings, wd: Path, program: dict[str, Any], v: Any, ev: Emitter) -> Any:
+    """A literal, or a `${<sops invoke>.data["key"]}` of the program read with sops."""
+    m = _SOPS_EXPR.match(v) if isinstance(v, str) else None
+    if not m:
+        return v
+    args = ((program.get("variables") or {}).get(m.group(1)) or {}).get("fn::invoke", {}).get("arguments") or {}
+    src = args.get("sourceFile")
+    if not isinstance(src, str):
+        raise render.RenderError(f"{v}: not a sops file read of the program")
+    path = src if Path(src).is_absolute() else str(wd / src)
+    return backends._sops(s, {"path": path, "extract": m.group(2).split(".")}, ev)  # noqa: SLF001
+
+
+def signed_deletes(s: Settings, wd: Path, stack: str, program: dict[str, Any], changes: list[dict[str, Any]],
+                   resources: list[dict[str, Any]], ev: Emitter) -> list[str]:
+    """Before the up: delete the repository files the plan drops, one signed
+    commit per repository branch (github.GitHub.delete_files). The program
+    renders them retain_on_delete (lib/github.nix), so the up only forgets
+    them; the provider's own delete is an unsigned commit that a verified-runs
+    guard refuses (INFRA-1476). A failure stops the run before the up: the
+    state still holds the files and the next run tries again. A replace drops
+    the old file too (the new one is created by the up). A state entry written
+    before retain_on_delete is left to the provider (its own, unsigned delete):
+    deleting it here would make the provider's delete fail on a missing file.
+    shortcut: an up that then fails leaves the files deleted while state holds
+    them; a later rollback to a commit declaring them does not recreate them
+    without a refresh. Upgrade: delete after the up with a retry ledger."""
+    gone = {c["urn"] for c in changes if c.get("type") == REPO_FILE and c.get("op") in ("delete", "replace")}
+    files = [r for r in resources if r.get("urn") in gone and r.get("retainOnDelete")]
+    for r in resources:
+        if r.get("urn") in gone and not r.get("retainOnDelete"):
+            ev.emit("infra", "diagnostic", stack=stack, severity="warning", urn=r["urn"],
+                    message="state predates retain_on_delete: the provider deletes it (an unsigned commit)")
+    if not files:
+        return []
+    by_provider: dict[str, list[dict[str, Any]]] = {}
+    for r in files:
+        # a provider reference is "<provider urn>::<id>"; the urn ends in its name
+        by_provider.setdefault((r.get("provider") or "").rsplit("::", 1)[0].rsplit("::", 1)[-1], []).append(r)
+    done = []
+    for name, rs in by_provider.items():
+        props = ((program.get("resources") or {}).get(name) or {}).get("properties") or {}
+        owner = _program_value(s, wd, program, props.get("owner"), ev)
+        auth = props.get("appAuth")
+        auth = auth[0] if isinstance(auth, list) and auth else auth
+        if isinstance(auth, dict):
+            vals = [_program_value(s, wd, program, auth.get(k), ev) for k in ("id", "installationId", "pemFile")]
+            token = ev.secret(github.app_token(*vals))
+        else:
+            token = _program_value(s, wd, program, props.get("token"), ev)
+        if not owner or not token:
+            raise guard.GuardError(f"refused, nothing was applied: {stack}: the provider {name} of the repository "
+                                   f"files it drops has no owner or credentials in the program")
+        gh = github.GitHub(token)
+        groups: dict[tuple[str, Optional[str]], list[str]] = {}
+        for r in rs:
+            i = r.get("inputs") or {}
+            groups.setdefault((f"{owner}/{i['repository']}", i.get("branch") or None), []).append(i["file"])
+        for (repo, branch), paths in groups.items():
+            oid = gh.delete_files(repo, branch, paths, f"fleetkit: {stack}: delete {', '.join(paths)} "
+                                  "(no longer declared)")
+            ev.emit("infra", "signed-delete", stack=stack, repo=repo, branch=branch, files=paths, commit=oid)
+            done += [f"{repo}:{p}" for p in paths]
+    return done

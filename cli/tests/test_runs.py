@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from fleetkit_cli import adapters, nixos
 from fleetkit_cli.events import Emitter
 from fleetkit_cli.api import create_app
-from fleetkit_cli.github import GitHub
+from fleetkit_cli.github import GitHub, GitHubError
 from fleetkit_cli.gitops import GitOps, Repo
 from fleetkit_cli.jobs import JobManager
 from fleetkit_cli.runs import Pipeline
@@ -24,7 +24,7 @@ from fleetkit_cli.settings import GitSettings, Settings
 from fleetkit_cli.tokens import Scope, Token, _digest
 
 REPO = "acme/estate"
-CHECKS = ("flake checks", "ticket-key")  # check-run names: a job's own name
+CHECKS = ("flake checks", "ticket-key")  # check names as the forge reports them
 
 
 def git(*a, cwd):
@@ -63,6 +63,18 @@ class Forge:
         n = 900 + len(self.opened)
         return {"number": n, "html_url": f"https://example.com/{repo}/pull/{n}"}
 
+    merged_pulls = None
+
+    heads = None
+
+    def pull(self, repo, number):
+        done = number in (self.merged_pulls or [])
+        return {"number": number, "state": "closed" if done else "open", "merged": done,
+                "head": {"sha": (self.heads or {}).get(number, f"head{number}")}}
+
+    def merge_pull(self, repo, number, sha):
+        self.merged_pulls = [*(self.merged_pulls or []), number]
+
 
 class Tracker:
     pattern = r"[A-Z]+-[0-9]+"
@@ -99,10 +111,11 @@ class Runner:
 
 class Deployer:
     def __init__(self):
-        self.calls, self.plans, self.nixos = [], {}, {}
+        self.calls, self.plans, self.nixos, self.allows = [], {}, {}, []
 
-    def deploy(self, estate, sha, preview, on):
+    def deploy(self, estate, sha, preview, on, allow=None):
         self.calls.append((estate, sha, preview, on))
+        self.allows.append(allow)
         result = {"plan": self.plans.get(sha, {}) if preview else {}, "refused": {}}
         if preview and on:  # the compare a JobDeployer asks for (nixos.changes); unchanged by default
             same = {n: {"built": "/nix/store/a-system", "live": "/nix/store/a-system", "tags": []} for n in on}
@@ -167,7 +180,18 @@ def test_red_or_missing_check_is_refused(env):
     env.forge.merge(sha, 7, checks={"flake checks": "failure"})
     out = env.p.trigger(REPO, sha, "test")
     assert "flake checks: failure" in out["refused"] and "ticket-key: missing" in out["refused"]
+    assert out["run"]["reason"] == out["refused"]
     assert env.deployer.calls == []
+
+
+def test_a_merge_refused_while_a_check_ran_rides_along_once_green(env):
+    first = merge(env, 1, "two\n")
+    env.forge.checked["head1"] = {**{c: "success" for c in CHECKS}, "ticket-key": "queued"}
+    assert "ticket-key: queued" in env.p.trigger(REPO, first, "test")["run"]["reason"]
+    env.forge.checked["head1"]["ticket-key"] = "success"
+    sha = merge(env, 2, "three\n", "INFRA-2")
+    env.p.trigger(REPO, sha, "test")
+    assert only(env.p, "reviewing")["tickets"] == ["INFRA-1", "INFRA-2"]
 
 
 def test_merge_into_another_branch_is_refused(env):
@@ -279,6 +303,34 @@ def test_delete_or_replace_stops_before_anything_is_applied(env):
     env.p.trigger(REPO, sha, "test")
     assert "replace nj-guests/app-1" in only(env.p, "needs-operator")["log"][-1]["msg"]
     assert applied(env) == [] and env.alerts
+
+
+def test_an_operator_approves_a_replace_for_one_run(env):
+    """INFRA-1103: resolve accept + allow queues the run again with the approval;
+    its gate passes and its deploys carry it; a later run does not."""
+    sha = merge(env, 1, "two\n")
+    env.deployer.plans[sha] = {"nj-guests": [{"op": "replace", "key": "app-1", "type": "proxmoxve:VM"}]}
+    env.p.trigger(REPO, sha, "test")
+    stopped = only(env.p, "needs-operator")["id"]
+    with pytest.raises(ValueError, match="needs accept"):
+        env.p.resolve(stopped, "x", "operator", allow={"replace": ["app-1"]})
+    env.p.state["queued"] = {"sha": "newer", "pr": 9, "at": 0, "source": "t"}
+    with pytest.raises(ValueError, match="newer merge is queued"):
+        env.p.resolve(stopped, "x", "operator", accept=True, allow={"replace": ["app-1"]})
+    del env.p.state["queued"]
+    with pytest.raises(ValueError, match="allow takes"):
+        env.p.resolve(stopped, "x", "operator", accept=True, allow={"destroy": ["app-1"]})
+    env.deployer.allows.clear()
+    env.p.resolve(stopped, "replace approved", "operator", accept=True, allow={"replace": ["app-1"]})
+    r = only(env.p, "reviewing")
+    assert r["allow"] == {"replace": ["app-1"]}
+    assert env.deployer.allows and all(a == {"replace": ["app-1"]} for a in env.deployer.allows)
+    # A replace of another guest is still not approved.
+    assert env.p.needs_operator({"plan": {"nj-guests": [{"op": "replace", "key": "app-2"}]}}, r["allow"])
+    # The rollback of a failed review never carries the approval.
+    env.deployer.allows.clear()
+    env.p.verdict(r["id"], "fail", "bad", "reviewer")
+    assert env.deployer.allows and all(a is None for a in env.deployer.allows)
 
 
 def test_change_to_a_protected_guest_stops(env):
@@ -397,6 +449,16 @@ def test_pass_fast_forwards_stable_and_closes_tickets(env):
         env.p.verdict(r["id"], "fail", "x", "reviewer")
 
 
+def test_a_pass_leaves_a_needs_measurement_ticket_open(env):
+    sha = merge(env, 1, "two\n")
+    env.tracker.labels["INFRA-1"] = ["needs-measurement"]
+    env.p.trigger(REPO, sha, "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "pass", "healthy now", "reviewer")
+    assert r["state"] == "passed" and env.forge.moved == [("stable", sha)]
+    assert env.tracker.states == {}
+    assert "healthy now" in env.tracker.comments[0][1] and "needs-measurement" in env.tracker.comments[0][1]
+
+
 def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     sha = merge(env, 1, "two\n")
     env.p.trigger(REPO, sha, "test")
@@ -430,6 +492,50 @@ def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     assert env.p.get(rid)["state"] == "failed"
     # The next run reviews INFRA-2, not the ticket whose work was reverted.
     assert only(env.p, "reviewing")["tickets"] == ["INFRA-2"]
+
+
+def test_the_server_merges_its_revert_once_its_checks_are_green(env):
+    """INFRA-1101: pending waits, green merges (once), the push then moves the queue."""
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "fail", "bad", "reviewer")
+    n = r["revert_pr"]
+    made = env.p.pending[str(n)][-1]
+    env.forge.heads = {n: "pushed-by-someone"}
+    env.forge.checked["pushed-by-someone"] = {c: "success" for c in CHECKS}
+    env.p.tick()
+    assert not env.forge.merged_pulls  # not the revert the server pushed
+    env.forge.heads = {n: made}
+    env.forge.checked[made] = {c: "in_progress" for c in CHECKS}
+    env.p.tick()
+    assert not env.forge.merged_pulls and env.p.get(r["id"])["state"] == "reverting"
+    env.forge.checked[made] = {c: "success" for c in CHECKS}
+    env.p.tick()
+    env.p.tick()
+    assert env.forge.merged_pulls == [n]
+    rev = commit(env.origin, "one\n", "Merge the revert")
+    env.forge.merge(rev, n)
+    env.p.trigger(REPO, rev, "test")
+    assert env.p.get(r["id"])["state"] == "failed"
+
+
+def test_a_revert_whose_required_check_fails_stops_the_queue(env):
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "fail", "bad", "reviewer")
+    n = r["revert_pr"]
+    env.forge.heads = {n: env.p.pending[str(n)][-1]}
+    env.forge.checked[env.forge.heads[n]] = {**{c: "success" for c in CHECKS}, CHECKS[0]: "failure"}
+    env.alerts.clear()
+    env.p.tick()
+    got = env.p.get(r["id"])
+    assert got["state"] == "needs-operator" and "failed" in got["log"][-1]["msg"]
+    assert env.alerts and not env.forge.merged_pulls
+    with pytest.raises(ValueError, match="failed review"):
+        env.p.resolve(r["id"], "run it again", "operator", accept=True)
+    # A person fixes CI and merges the revert: the run ends and the queue moves.
+    rev = commit(env.origin, "one\n", "Merge the revert")
+    env.forge.merge(rev, n)
+    env.p.trigger(REPO, rev, "test")
+    assert env.p.get(r["id"])["state"] == "failed"
 
 
 def test_a_merged_revert_alone_returns_stable_to_its_own_tree_without_closing_the_ticket(env):
@@ -635,6 +741,8 @@ def test_github_checks_red_wins_and_pages(monkeypatch):
     def req(method, path, body=None):
         if "/status" in path:
             return {"statuses": [{"context": "legacy", "state": "success"}]}
+        if "/actions/runs" in path:
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "lint"}]}
         page = int(path.rsplit("page=", 1)[1])
         return {"check_runs": runs[(page - 1) * 100: page * 100]}
 
@@ -643,6 +751,62 @@ def test_github_checks_red_wins_and_pages(monkeypatch):
     assert out["flake checks"] == "failure"  # another app's later green does not hide it
     assert out["ticket-key"] == "success"  # a re-run in the same app does
     assert out["legacy"] == "success" and out["build 99"] == "success"
+
+
+def test_github_checks_two_workflows_sharing_a_job_name_stay_apart(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 1, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 1}, "conclusion": "success"},
+            {"id": 2, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 2}, "conclusion": "failure"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "lint"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out == {"ci / build": "success", "lint / build": "failure"}
+
+
+def test_github_checks_a_second_workflow_named_alike_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:  # evil.yml declares `name: ci` too
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "ci"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ci / flake checks"] == "failure" and out["flake checks"] == "failure"
+
+
+def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 1, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 1}, "conclusion": "success"}]
+    denied = [False]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            if denied[0]:
+                raise GitHubError("GET: 403")
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    assert gh.checks("acme/estate", "abc") == {"ci / build": "success", "build": "success"}
+    denied[0] = True
+    assert gh.checks("acme/estate", "abc") == {"build": "success"}
 
 
 def test_github_token_file_is_read_for_every_request(tmp_path):
@@ -655,6 +819,21 @@ def test_github_token_file_is_read_for_every_request(tmp_path):
     f.unlink()
     assert gh._token() == "start"
     assert GitHub("plain")._token() == "plain"
+
+
+def test_server_starts_before_the_token_file_is_minted(tmp_path, monkeypatch):
+    """INFRA-1124: after a boot whose mint failed the file is missing; the
+    server starts anyway and reads it once the timer mints it."""
+    f = tmp_path / "write-token"
+    monkeypatch.delenv("FLEETKIT_GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("FLEETKIT_GITHUB_TOKEN_FILE", str(f))
+    monkeypatch.setenv("FLEETKIT_REPO", "https://example.invalid/x.git")
+    monkeypatch.setenv("PULUMI_CONFIG_PASSPHRASE", "p")
+    g = Settings.from_env(state_dir=str(tmp_path)).git
+    assert g.github_token == "" and g.github_token_file == str(f)
+    gh = GitHub(g.github_token, token_file=g.github_token_file)
+    f.write_text("minted\n")
+    assert gh._token() == "minted"
 
 
 def test_pipeline_settings_take_a_protected_node_but_no_tag_or_glob(tmp_path, monkeypatch):

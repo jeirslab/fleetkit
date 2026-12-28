@@ -3,7 +3,8 @@ the environment. stdlib only.
 
   FLEETKIT_GITHUB_REPO        owner/name: the one repository the server runs (required)
   FLEETKIT_STABLE_BRANCH      the last verified commit (default stable)
-  FLEETKIT_REQUIRED_CHECKS    check-run names (a job's own name) a merged PR's head must have green
+  FLEETKIT_REQUIRED_CHECKS    check names a merged PR's head must have green: "<workflow> / <job>" for
+                              a GitHub Actions job (the bare job name too while one workflow has it), or a status context / other app's check by its name
   FLEETKIT_TRUSTED_BOTS       GitHub logins (an estate's App bot) whose GitHub-verified direct
                               commits to the deploy branch pass the guard without a pull request,
                               when every file they change matches FLEETKIT_TRUSTED_PATHS (fnmatch;
@@ -125,9 +126,13 @@ class JobDeployer:
     def __init__(self, manager: JobManager, wait: float = 5):
         self.manager, self.wait = manager, wait
 
-    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...]) -> dict[str, Any]:
+    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...],
+               allow: dict[str, list[str]] | None = None) -> dict[str, Any]:
         req = DeployRequest(estate=estate, rev=sha, preview=preview, nixos=bool(on), on=list(on),
-                            compare=preview and bool(on))
+                            compare=preview and bool(on),
+                            # shortcut: every estate of the run gets every name, so a <stack>/key name
+                            # stops the estates without that stack; use bare names until runs scope them per estate.
+                            **{f"allow_{op}": list(v) for op, v in (allow or {}).items()})
         while True:
             try:
                 j = self.manager.submit(req, by="pipeline")
@@ -155,7 +160,7 @@ def pipeline(s: Settings, repo: Any, manager: JobManager) -> Any:
 
     g = s.git
     assert g is not None
-    if not g.github_token:
+    if g.github_token is None:
         raise ValueError("FLEETKIT_TRIGGER=verified needs FLEETKIT_GITHUB_TOKEN(_FILE): the merge guard asks GitHub")
     env = os.environ.get
     split = lambda v: tuple(x for x in (env(v) or "").split(",") if x)  # noqa: E731

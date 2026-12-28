@@ -220,7 +220,10 @@ class Reviewer:
         (d / "prompt.txt").write_text(
             f"Review fleetkit run {rid} ({run.get('repo')} {str(run.get('base'))[:12]}..{run['sha'][:12]}) as "
             "the review-run instructions say. Its files are in this directory: run.json, changes.json "
-            "(commits, tickets), diff.patch, jobs/*.json (the deploy jobs' events).")
+            "(commits, tickets), diff.patch, jobs/*.json (the deploy jobs' events). A pass closes every ticket "
+            "of the range except those labelled needs-measurement. Judge what can be checked now; when a "
+            "ticket's effect shows only over time or after a step by hand, say in the evidence what to measure "
+            "and when, so its ticket is not taken as proven.")
         return d
 
     def ask(self, rid: str, d: Path) -> Optional[str]:

@@ -5,10 +5,15 @@ issue comments on the repo. stdlib only.
 """
 from __future__ import annotations
 
+import base64
 import json
+import subprocess
+import tempfile
 import time
+import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import quote
 
 
 class GitHubError(Exception):
@@ -92,7 +97,9 @@ class GitHub:
                 "files": files if len(files) < 300 else None}
 
     def checks(self, repo: str, sha: str) -> dict[str, str]:
-        """Check-run name (a job's own name, not "workflow / job") or status
+        """Check-run name ("workflow / job" for a GitHub Actions job, so two
+        workflows may share a job name; a bare job name also resolves while only one
+        workflow has it; any other app's run keeps its own name) or status
         context -> its outcome on `sha`. Per app the newest run of a name
         counts; when apps disagree the worst wins, so a later green run
         elsewhere does not hide a red one."""
@@ -101,23 +108,49 @@ class GitHub:
         st = self._req("GET", f"/repos/{repo}/commits/{sha}/status?per_page=100") or {}
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
-        newest: dict[tuple[str, str], dict[str, Any]] = {}
+        # check suite -> workflow name: a check run does not carry its workflow.
+        # Needs actions:read; without it names stay bare, as before this lookup.
+        wf: dict[int, str] = {}
+        try:
+            wpage = 1
+            while True:
+                got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
+                wf.update({r["check_suite_id"]: r["name"] for r in got})
+                if len(got) < 100:
+                    break
+                wpage += 1
+        except GitHubError:
+            wf = {}
+        # Newest per (app, check suite, name): a re-run stays in its suite. Across
+        # suites the worst wins below, so a second workflow that takes the same
+        # `name:` (a PR author picks it) cannot hide a red run with a later green one.
+        newest: dict[tuple[str, Any, str], tuple[dict[str, Any], str | None, str | None]] = {}
         page = 1
         while True:
             got = (self._req("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}") or {})
             runs = got.get("check_runs") or []
             for c in runs:
-                k = ((c.get("app") or {}).get("slug", ""), c["name"])
-                if k not in newest or c["id"] > newest[k]["id"]:
-                    newest[k] = c
+                suite = (c.get("check_suite") or {}).get("id")
+                w = wf.get(suite)
+                k = ((c.get("app") or {}).get("slug", ""), suite, f"{w} / {c['name']}" if w else c["name"])
+                if k not in newest or c["id"] > newest[k][0]["id"]:
+                    newest[k] = (c, c["name"] if w else None, w)
             if len(runs) < 100:
                 break
             page += 1
+        # A workflow job is also reported by its bare name while only one workflow
+        # has that name (cutover for configs that still list bare names).
+        workflows: dict[str, set[str]] = {}
+        for _, bare, w in newest.values():
+            if bare:
+                workflows.setdefault(bare, set()).add(w or "")
+        count = {b: len(ws) for b, ws in workflows.items()}
         ok = ("success", "neutral", "skipped")
-        for (_, name), c in sorted(newest.items()):
+        for (_, _, name), (c, bare, _) in sorted(newest.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][2])):
             v = c.get("conclusion") or c.get("status") or "pending"
-            if out.get(name) in ok or name not in out:
-                out[name] = v
+            for n in (name, bare if bare and count[bare] == 1 else None):
+                if n and (out.get(n) in ok or n not in out):
+                    out[n] = v
         return out
 
     def fast_forward(self, repo: str, branch: str, sha: str) -> None:
@@ -126,3 +159,55 @@ class GitHub:
 
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]:
         return self._req("POST", f"/repos/{repo}/pulls", {"head": head, "base": base, "title": title, "body": body})
+
+    def pull(self, repo: str, number: int) -> dict[str, Any]:
+        return self._req("GET", f"/repos/{repo}/pulls/{number}") or {}
+
+    def merge_pull(self, repo: str, number: int, sha: str) -> None:
+        """A merge commit, and only of `sha` (GitHub refuses, 409, when the head moved)."""
+        self._req("PUT", f"/repos/{repo}/pulls/{number}/merge", {"merge_method": "merge", "sha": sha})
+
+    # ── signed file deletes (infra.py: an estate's dropped repository files) ──
+    def delete_files(self, repo: str, branch: str | None, paths: list[str], message: str) -> str | None:
+        """Delete `paths` from `branch` (None: the default branch) in ONE commit
+        through createCommitOnBranch, which GitHub signs for an App token (the
+        REST contents DELETE does not: INFRA-1476). Paths already gone are
+        left out; -> the commit's oid, or None when nothing was left."""
+        branch = branch or self._req("GET", f"/repos/{repo}")["default_branch"]
+        there = []
+        for f in paths:
+            try:
+                self._req("GET", f"/repos/{repo}/contents/{quote(f)}?ref={quote(branch, safe='')}")
+                there.append(f)
+            except GitHubError as e:
+                if ": 404 " not in str(e):
+                    raise
+        if not there:
+            return None
+        head = self._req("GET", f"/repos/{repo}/git/ref/heads/{branch}")["object"]["sha"]
+        got = self._req("POST", "/graphql", {
+            "query": "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
+            "variables": {"i": {"branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+                                "message": {"headline": message}, "expectedHeadOid": head,
+                                "fileChanges": {"deletions": [{"path": f} for f in there]}}}}) or {}
+        if got.get("errors"):
+            raise GitHubError(f"createCommitOnBranch {repo}@{branch}: {str(got['errors'])[:300]}")
+        return got["data"]["createCommitOnBranch"]["commit"]["oid"]
+
+
+def app_token(app_id: str, installation_id: str, pem: str, api: str = "https://api.github.com") -> str:
+    """An installation token of a GitHub App: a JWT signed with openssl (the key
+    on stdin, never on disk or argv), exchanged at the installation."""
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    now = int(time.time())
+    signing = (b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode()) + "."
+               + b64(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id).strip()}).encode()))
+    with tempfile.NamedTemporaryFile() as data:
+        data.write(signing.encode())
+        data.flush()
+        p = subprocess.run(["openssl", "dgst", "-sha256", "-sign", "/dev/stdin", "-binary", data.name],
+                           input=pem.encode(), capture_output=True)
+    if p.returncode != 0:
+        raise GitHubError(f"cannot sign the App JWT: {p.stderr.decode(errors='replace')[-300:]}")
+    jwt = f"{signing}.{b64(p.stdout)}"
+    return GitHub(jwt, api)._req("POST", f"/app/installations/{str(installation_id).strip()}/access_tokens")["token"]

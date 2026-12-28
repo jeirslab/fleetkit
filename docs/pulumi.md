@@ -967,6 +967,21 @@ with `adoption.unrecorded = "apply"`, which reboots it) is refused unless
 `--accept-update`; with `"ignore"` the adoption is clean. Run it where the
 stack's state is reachable, with no deploy running (Pulumi's lock). CLI only.
 
+## Releasing a dead run's lock (`fleetkit unlock`, `cli/fleetkit_cli/unlock.py`)
+
+A run that was killed leaves its lock on the stack, and every later deploy is
+refused with the holder's user, host, pid and time. Once that run is known to
+be dead:
+
+```sh
+fleetkit unlock homelab homelab-guests           # the report only
+fleetkit unlock homelab homelab-guests --apply   # `pulumi cancel`: every lock of this stack
+```
+
+Nothing stops a run that is still alive: it would go on writing the state
+unguarded. Refused when the state holds pending operations; fails when the
+state changed while the lock was released. CLI only.
+
 ## GitOps (`fleetkit serve --repo`, `cli/fleetkit_cli/gitops.py`)
 
 The branch is the desired state, and the server deploys it on itself:
@@ -1077,19 +1092,26 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
 
 - **Guard.** A merged PR (webhook) or `POST /v1/runs {repo, sha}` is refused,
   and alerted, unless GitHub says `sha` is the merge commit of a pull request
-  into the branch whose head has every `FLEETKIT_REQUIRED_CHECKS` green (check
-  run names: a job's own name, `flake checks`, not `ci / flake checks`; when
-  two apps report a name, the worst wins), descends from stable, and is newer
+  into the branch whose head has every `FLEETKIT_REQUIRED_CHECKS` green (a
+  GitHub Actions job as `<workflow> / <job>`, e.g. `ci / flake checks`, so two
+  workflows sharing a job name stay apart; the bare job name also matches while
+  only one workflow has it; a status context or another app's check by its own
+  name; when two apps report a name, the worst wins), descends from stable, and is newer
   than the last commit a run deployed. The payload is not trusted, GitHub is
   asked.
 - **The whole range.** A run covers `stable..sha`, and every first-parent
-  commit in it must pass the same guard: a direct push, or a refused merge,
+  commit in it must pass the same guard, asked again when the run starts: a
+  direct push, or a refused merge whose required checks are still not green,
   that a later green merge carries stops the run as `needs-operator` before
-  anything runs. Rebase merges are refused for the same reason (only their last
+  anything runs. A merge refused only because a check had not finished (the
+  relay is sent at merge time) rides along once it is green. A refused run
+  records why in `reason`. Rebase merges are refused for the same reason (only their last
   commit is the PR's merge commit).
 - **One run per repository.** Merges that arrive during a run queue; the next
   run takes the newest (an older arrival never replaces a newer one, and a
-  merge already queued or running, delivered twice, is ignored).
+  merge already queued or running, delivered twice, is ignored). So the relays
+  are batched: merges queued behind a newer one get no run of their own, and
+  the newest one's run deploys and reviews them all, their tickets included.
 - **Preview first, both ways.** Each estate (`FLEETKIT_DEPLOY_ON_PUSH`) is
   previewed; a delete, a replace, a guard refusal, or any change to a resource
   matching `FLEETKIT_PROTECT` (`<stack>/<key>` globs, required) stops the run as
@@ -1116,7 +1138,9 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
   goes to the runner adapter with the range and the ticket keys that prefix its
   commit subjects (`KEY-1: ...`).
 - **Verdict.** `POST /v1/runs/{id}/verdict {verdict, evidence}`. `pass`
-  fast-forwards stable, comments the evidence on each ticket and sets it done.
+  fast-forwards stable, comments the evidence on each ticket and sets it done;
+  a ticket labelled `needs-measurement` (its effect shows only over time, or
+  after a step by hand) gets the comment and keeps its state.
   `fail` redeploys the stable commit, pushes `fleetkit/revert-<run>` (one
   commit on the branch head restoring the range, titled with the run's ticket
   keys) and opens its PR, reopens each ticket with the findings and a link, and

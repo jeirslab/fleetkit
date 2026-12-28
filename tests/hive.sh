@@ -26,8 +26,8 @@ let
 in
 '
 
-# Positive case: every check yields a message when it fails; [] = pass.
-EXPR="${PRELUDE//NETWORK/\"lan\"}"'
+# Positive case (the network as a list, whose first name no guest has): every check yields a message when it fails; [] = pass.
+EXPR="${PRELUDE//NETWORK/[ \"nonet\" \"lan\" ]}"'
 let
   check = ok: msg: if ok then [ ] else [ msg ];
   hiveNames = builtins.sort builtins.lessThan (builtins.attrNames (removeAttrs hive [ "meta" ]));
