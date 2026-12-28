@@ -69,6 +69,9 @@ class RunRequest(BaseModel):
 class Verdict(BaseModel):
     verdict: Literal["pass", "fail"]
     evidence: str = Field(description="What the reviewer checked on the live estates, and what it found.")
+    keep_open: list[str] = Field(default=[], description="With pass: ticket keys of the run that stay open, "
+                                                         "their change not live yet (a host deployed by hand) "
+                                                         "or not measurable yet.")
 
 
 class Resolution(BaseModel):
@@ -299,7 +302,7 @@ def create_app(manager: JobManager, settings: Optional[Settings], token: Optiona
         @app.post("/v1/runs/{rid}/verdict", responses=_REFUSED)
         async def run_verdict(rid: str, v: Verdict, p: Principal = Depends(reviewer)) -> dict[str, Any]:
             run_of(rid)
-            return await asyncio.to_thread(step, runs.verdict, rid, v.verdict, v.evidence, p.name)
+            return await asyncio.to_thread(step, runs.verdict, rid, v.verdict, v.evidence, p.name, v.keep_open)
 
         @app.post("/v1/runs/{rid}/resolve", responses=_REFUSED)
         def run_resolve(rid: str, r: Resolution, p: Principal = Depends(unscoped)) -> dict[str, Any]:

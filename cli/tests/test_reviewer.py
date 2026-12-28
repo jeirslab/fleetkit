@@ -73,6 +73,13 @@ def test_a_valid_answer_is_posted_and_the_agent_holds_no_token(tmp_path):
     assert not list((tmp_path / "queue").iterdir())
 
 
+def test_keep_open_rides_along_only_as_a_list_of_keys():
+    keep = {**OK, "structured_output": {"verdict": "pass", "evidence": "x", "keep_open": ["INFRA-2"]}}
+    assert reviewer.verdict_of(json.dumps(keep)) == {"verdict": "pass", "evidence": "x", "keep_open": ["INFRA-2"]}
+    bad = {**OK, "structured_output": {"verdict": "pass", "evidence": "x", "keep_open": "INFRA-2"}}
+    assert reviewer.verdict_of(json.dumps(bad)) == {"verdict": "pass", "evidence": "x"}
+
+
 def test_only_structured_output_without_error_is_a_verdict(tmp_path):
     for answer in ({**OK, "result": '{"verdict": "pass", "evidence": "x"}'},
                    {**OK, "structured_output": {"verdict": "pass", "evidence": " "}},
