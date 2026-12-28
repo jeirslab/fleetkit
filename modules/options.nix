@@ -42,6 +42,7 @@ in
     ./guests.nix
     ./addons.nix
     ./staging.nix
+    ./promotion.nix
   ];
 
   options = {

@@ -159,11 +159,11 @@ def _deploy_options(f):
     return f
 
 
-def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict, prove: bool = False) -> None:
+def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict, **more) -> None:
     s = _settings(ctx)
     req = pipeline.DeployRequest(
         estate=estate, stacks=list(kw["stacks"]) or None, infra=not kw["no_infra"],
-        nixos=not kw["no_nixos"], hive=kw["hive"], on=list(kw["on"]), goal=goal, prove=prove,
+        nixos=not kw["no_nixos"], hive=kw["hive"], on=list(kw["on"]), goal=goal, **more,
         preview=preview, refresh=kw["refresh"], targets=list(kw["targets"]),
         allow_replace=list(kw["allow_replace"]), allow_delete=list(kw["allow_delete"]),
         allow_update=list(kw["allow_update"]), allow_create=list(kw["allow_create"]))
@@ -182,7 +182,7 @@ def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict, pr
         if kw["as_json"] and e.result is not None:
             click.echo(json.dumps({"refused": True, **ev.redact(e.result)}))
         raise click.ClickException(ev.redact(str(e)))
-    except ProveError as e:
+    except (ProveError, staging.StagingError) as e:
         if kw["as_json"]:
             click.echo(json.dumps({"unproven": True, **ev.redact(e.result)}))
         raise click.ClickException(ev.redact(str(e)))
@@ -212,9 +212,13 @@ def preview(ctx: click.Context, estate: str, **kw) -> None:
 @click.option("--goal", type=click.Choice(["switch", "test", "boot", "dry-activate"]), default="switch")
 @click.option("--prove", is_flag=True, help="With the goal switch: each node activates on trial, checks itself and keeps "
                                             "the system only if healthy and reachable; else it goes back by itself.")
+@click.option("--promote", is_flag=True, help="With the goal switch: stage what changes first, then --prove it on the "
+                                              "guests declared automatic; the others wait for --approve (docs/staging.md).")
+@click.option("--approve", multiple=True, metavar="GUEST=SYSTEM",
+              help="With --promote: what waits, as the waiting deployment said it, may go to production (repeat).")
 @_deploy_options
 @click.pass_context
-def deploy(ctx: click.Context, estate: str, goal: str, prove: bool, **kw) -> None:
+def deploy(ctx: click.Context, estate: str, goal: str, prove: bool, promote: bool, approve: tuple[str, ...], **kw) -> None:
     """pulumi up of each stack, then colmena apply GOAL.
 
     Every stack is previewed first. A plan that replaces, deletes or updates a
@@ -227,7 +231,7 @@ def deploy(ctx: click.Context, estate: str, goal: str, prove: bool, **kw) -> Non
     to the plan of its preview (the engine refuses anything else), and every
     guest that is not named is protected for the run. Ctrl-C stops the engine
     after the step in flight; again, at once."""
-    _run(ctx, estate, False, goal, kw, prove)
+    _run(ctx, estate, False, goal, kw, prove=prove, promote=promote, approve=list(approve))
 
 
 @cli.command("stage")

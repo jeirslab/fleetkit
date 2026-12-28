@@ -252,6 +252,15 @@ in
         (docs/pulumi.md, "Proven deployments").
       '';
     };
+    promote = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Every switch goes through staging and the promotion setting of the
+        model, and is proven (docs/staging.md): a guest declared automatic gets
+        its new system by itself, any other waits for an approval.
+      '';
+    };
     publicUrl = mkOption {
       type = types.nullOr types.str;
       default = null;
@@ -386,6 +395,7 @@ in
         PULUMI_HOME = "${cfg.stateDir}/pulumi-home";
       }
       // lib.optionalAttrs cfg.prove { FLEETKIT_PROVE = "1"; }
+      // lib.optionalAttrs cfg.promote { FLEETKIT_PROMOTE = "1"; }
       // lib.optionalAttrs (cfg.publicUrl != null) {
         FLEETKIT_PUBLIC_URL = cfg.publicUrl;
         HOME = cfg.stateDir;
@@ -397,7 +407,7 @@ in
       # restart would end the job, nobody would confirm, and the host would go back.
       # shortcut: a new version of the server runs after its next restart, until
       # the deploy client can pick a trial up again after one.
-      restartIfChanged = lib.mkDefault (!cfg.prove); # a host that sets its own value wins
+      restartIfChanged = lib.mkDefault (!(cfg.prove || cfg.promote)); # a host that sets its own value wins
       serviceConfig = {
         ExecStart = "${lib.getExe cfg.package} serve --listen ${cfg.listen} --workers ${toString cfg.workers}";
         EnvironmentFile = cfg.environmentFile;

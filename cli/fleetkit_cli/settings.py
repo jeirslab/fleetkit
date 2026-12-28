@@ -74,6 +74,7 @@ class Settings:
     pulumi_home: Path | None = None
     git: GitSettings | None = None
     prove: bool = False  # FLEETKIT_PROVE: every switch is proven (prove.py), whatever the request says
+    promote: bool = False  # FLEETKIT_PROMOTE: likewise staged first and promoted (promote.py)
 
     def at(self, flake: Path) -> "Settings":
         """The same settings, on another checkout of the estate repo."""
@@ -131,6 +132,7 @@ class Settings:
             pulumi_home=Path(home) if home else None,
             git=git,
             prove=os.environ.get("FLEETKIT_PROVE", "") in ("1", "true"),
+            promote=os.environ.get("FLEETKIT_PROMOTE", "") in ("1", "true"),
         )
 
     def base_env(self) -> dict[str, str]:

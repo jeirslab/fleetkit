@@ -416,8 +416,9 @@ class GitOps:
         if refused:
             names = ", ".join(f"{r['op']} {r['key']}" for r in refused)
             summary = f"refused: {names}" if not ok else f"{summary}; a deploy would refuse: {names}"
-        self._status(link["repo"], link["sha"], "success" if ok else "failure", link["estate"],
-                     f"{verb} {j.state}: {summary}", self._url(j.id))
+        waits = j.record()["status"] == "waiting"  # nothing failed: a person has to approve
+        self._status(link["repo"], link["sha"], "success" if ok else "pending" if waits else "failure", link["estate"],
+                     f"{verb} waits for approval" if waits else f"{verb} {j.state}: {summary}", self._url(j.id))
         if not self.gh:
             return
         try:

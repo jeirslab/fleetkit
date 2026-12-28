@@ -506,6 +506,23 @@ def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     assert only(env.p, "reviewing")["tickets"] == ["INFRA-2"]
 
 
+def test_a_way_back_that_waits_for_approval_still_opens_the_revert(env, monkeypatch):
+    """FLEET-119: a guest on approval waits for a person; the bad commit must leave the branch all the same."""
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    rid, deploy = only(env.p, "reviewing")["id"], env.deployer.deploy
+
+    def waits(estate, sha, preview, on, allow=None):
+        out = deploy(estate, sha, preview, on, allow)
+        return out if preview or estate != "nj" else {**out, "state": "failed", "status": "waiting", "error": "till waits"}
+    monkeypatch.setattr(env.deployer, "deploy", waits)
+    env.deployer.calls.clear()
+    r = env.p.verdict(rid, "fail", "bad", "reviewer")
+    assert r["state"] == "reverting" and env.forge.opened and not r["applied"]
+    assert [c[0] for c in env.deployer.calls if not c[2]] == ["nj", "github"]  # the other estate goes back too
+    assert any("waits for approval: nj: till waits" in a for a in env.alerts)
+    assert "but for guests that wait" in env.tracker.comments[0][1]
+
+
 def test_the_server_merges_its_revert_once_its_checks_are_green(env):
     """INFRA-1101: pending waits, green merges (once), the push then moves the queue."""
     env.p.trigger(REPO, merge(env, 1, "two\n"), "test")

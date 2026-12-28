@@ -114,13 +114,14 @@ lib.mapAttrs (name: guest: {
       accounts = accountsOn guest;
       rootKeys = rootKeysOn guest;
       declareDeployment = !inHive;
-      staging =
+      deployModel =
         if isSite then
           null
         else
           {
-            plan = fleet.report.staging.${estate}.${name} or null;
+            staging = fleet.report.staging.${estate}.${name} or null;
             module = fleet.estates.${estate}.staging.guests.${name}.module or null;
+            promotion = fleet.report.promotion.${estate}.${name} or null;
           };
     })
   ]

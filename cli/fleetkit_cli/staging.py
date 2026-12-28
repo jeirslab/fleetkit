@@ -50,6 +50,30 @@ def _gib(size: Any) -> str:
     return f"{float(n) * {'M': 1 / 1024, 'G': 1, '': 1, 'T': 1024}[unit]:g}"
 
 
+def _ssh(server: dict[str, Any]) -> dict[str, Any]:
+    """A server of the model as prove.ssh_command takes a node."""
+    return {"targetHost": server["address"], "targetUser": server["user"],
+            "privilegeEscalationCommand": ["sudo", "-n", "--"]}
+
+
+def _run(node: dict[str, Any], script: str, timeout: float = 300, stdin: Any = "") -> str:
+    """`script` on `node`, or in the guest it stands for (`inside`); an exit code is an error."""
+    kw = {"input": stdin} if isinstance(stdin, str) else {"stdin": stdin}
+    try:
+        p = subprocess.run(prove.ssh_command(node, script), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           text=True, errors="replace", timeout=timeout, **kw)
+    except subprocess.TimeoutExpired:
+        raise nixos.NixosError(f"no end in {timeout:.0f} s: {script[:120]}")
+    if p.returncode != 0:
+        said = " ".join((p.stderr or p.stdout).split())[-500:]
+        raise nixos.NixosError(f"exit {p.returncode}: {said or script[:120]}")
+    return p.stdout
+
+
+def on_server(server: dict[str, Any], script: str, timeout: float = 300) -> str:
+    return _run(_ssh(server), script, timeout)
+
+
 class Proxmox:
     """A staged container on Proxmox VE, made over SSH to its server."""
 
@@ -63,25 +87,14 @@ class Proxmox:
 
     @staticmethod
     def _server(x: dict[str, Any]) -> dict[str, Any]:
-        return {"targetHost": x["server"]["address"], "targetUser": x["server"]["user"],
-                "privilegeEscalationCommand": ["sudo", "-n", "--"]}
+        return _ssh(x["server"])
 
     def _inside(self, script: str) -> str:
         return shlex.join(["pct", "exec", self.id, "--", "/bin/sh", "-c",
                            'PATH=/run/current-system/sw/bin:$PATH exec bash -c "$0"', script])
 
     def _run(self, node: dict[str, Any], script: str, timeout: float = 300, stdin: Any = "") -> str:
-        """`script` on `node`, or in the staged guest when that is self.node; an exit code is an error."""
-        kw = {"input": stdin} if isinstance(stdin, str) else {"stdin": stdin}
-        try:
-            p = subprocess.run(prove.ssh_command(node, script), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, errors="replace", timeout=timeout, **kw)
-        except subprocess.TimeoutExpired:
-            raise nixos.NixosError(f"no end in {timeout:.0f} s: {script[:120]}")
-        if p.returncode != 0:
-            said = " ".join((p.stderr or p.stdout).split())[-500:]
-            raise nixos.NixosError(f"exit {p.returncode}: {said or script[:120]}")
-        return p.stdout
+        return _run(node, script, timeout, stdin)
 
     def host(self, script: str, timeout: float = 300) -> str:
         return self._run(self._server(self.at), "set -euo pipefail\n" + script, timeout)
@@ -294,7 +307,7 @@ def plans(s: Settings, f: str, on: list[str]) -> dict[str, dict[str, Any]]:
     """What the hive's guests declare: {name: plan}, those with a method that
     stages, or the ones `on` selects."""
     all_ = prove._eval(s, f, "{ nodes, ... }: builtins.mapAttrs (_: n: { inherit (n.config.deployment) tags; "  # noqa: SLF001
-                             "plan = (n.config.fleetkit.deploy.staging or { }).plan or null; "
+                             "plan = (n.config.fleetkit.deploy.model or { }).staging or null; "
                              "timeout = let d = n.config.fleetkit.deploy or { }; in "
                              "(d.checkTimeout or 120) + (d.confirmTimeout or 120); }) nodes")
     names = prove.selected(on, {n: a["tags"] for n, a in all_.items()})
@@ -307,7 +320,7 @@ def build(s: Settings, f: str, names: list[str], where: Path) -> dict[str, dict[
     data = Path(f).with_suffix(".staging.json")
     data.write_text(json.dumps(names))
     head = f"{{ nodes, lib, ... }}: let names = builtins.fromJSON (builtins.readFile {json.dumps(str(data))}); " \
-           "staged = n: let m = nodes.${n}.config.fleetkit.deploy.staging.module or null; in " \
+           "staged = n: let m = (nodes.${n}.config.fleetkit.deploy.model or { }).module or null; in " \
            "(if m == null then nodes.${n} else nodes.${n}.extendModules { modules = [ m ]; }).config.system.build.toplevel; in "
     out = prove._eval(s, f, head + "lib.genAttrs names (n: { top = nodes.${n}.config.system.build.toplevel.outPath; "  # noqa: SLF001
                                    "staged = (staged n).outPath; drv = (staged n).drvPath; })")
@@ -409,11 +422,13 @@ def _soak(node: dict[str, Any], did: str, seconds: int, check: Callable[[], None
         sleep(5 if missed else min(60, max(5, seconds / 10)))
 
 
-def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, where: Path | None = None
-        ) -> dict[str, dict[str, Any]]:
+def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, where: Path | None = None,
+        reuse: bool = False) -> dict[str, dict[str, Any]]:
     """Stage the guests of the hive that declare a method (or those `on`
     selects). Production is not changed. -> {guest: {method, state, system,
-    exact, detail, ...}}; StagingError when one did not pass."""
+    exact, detail, ...}}; StagingError when one did not pass. `reuse`: a system
+    that passed last time, staged the same way, is not tried again (promote.py:
+    the approval comes after the staging)."""
     ev.check()
     f = nixos.hive_file(s, hive, where)
     want = plans(s, f, on or [])
@@ -431,9 +446,17 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
             ev.emit("staging", kind, guest=n, **kw)
         say("start", method=plan["method"], on=plan["staged"]["server"]["id"])
         r = {"method": plan["method"], "system": tops[n]["top"], "exact": tops[n]["top"] == tops[n]["staged"]}
+        passed = s.state_dir / "staging" / f"{plan['guest'].replace('/', '.')}.passed.json"
+        this = {"system": r["system"], "tried": tops[n]["staged"], "plan": plan}
         try:
             with _alone(s, plan["guest"]):
-                r |= stage(plan, tops[n]["staged"], say, ev.check)
+                if reuse and passed.exists() and json.loads(passed.read_text()) == this:
+                    r |= {"state": "passed", "detail": "it passed before"}
+                else:
+                    passed.unlink(missing_ok=True)
+                    r |= stage(plan, tops[n]["staged"], say, ev.check)
+                    if r["state"] == "passed":
+                        passed.write_text(json.dumps(this))
         except nixos.NixosError as e:
             r |= {"state": "failed", "detail": str(e)}
         out[n] = {**r, "seconds": round(time.monotonic() - began)}

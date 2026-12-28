@@ -7,7 +7,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from . import backends, guard, infra, nixos, prove, render
+from . import backends, guard, infra, nixos, promote, prove, render, staging
 from .events import Cancelled, Emitter
 from .settings import Settings
 
@@ -33,6 +33,11 @@ class DeployRequest(BaseModel):
                                                    "keep the system only if it is healthy and reachable; else the "
                                                    "node returns to its previous one. Always on where the server "
                                                    "sets FLEETKIT_PROVE.")
+    promote: bool = Field(default=False, description="With the goal switch: stage what changes first (docs/staging.md), "
+                                                     "then prove it on production, by itself or after an approval as "
+                                                     "the model says. Always on where the server sets FLEETKIT_PROMOTE.")
+    approve: list[str] = Field(default_factory=list, description="With promote: <guest>=<system>, as the waiting "
+                                                                 "deployment said it: that one may go to production.")
     refresh: bool = Field(default=False, description="Refresh Pulumi state from the providers first.")
     targets: list[str] = Field(default_factory=list, description="Pulumi --target URNs.")
     # The guard (guard.py): a deploy whose plan replaces, deletes or updates a
@@ -63,20 +68,32 @@ def run(s: Settings, req: DeployRequest, ev: Emitter) -> dict[str, Any]:
     # Everything this run writes goes into a directory of its own, removed at
     # the end: no other run (a job, a preview, an adoption) writes there, so
     # what is applied is what was previewed here.
+    promoting = (req.promote or s.promote) and req.nixos and not req.preview and req.goal != "dry-activate"
+    if promoting and req.goal != "switch":
+        raise nixos.NixosError(f"the goal {req.goal} would pass by staging and approval; a promotion is a switch")
+    if req.approve and not promoting:
+        raise nixos.NixosError("approve goes with promote, and with nothing that leaves production as it is")
     with render.Run(s, "preview" if req.preview else "deploy") as rundir:
         try:
+            if promoting:
+                # Before infra: a system that fails its staging changes nothing at all.
+                todo = promote.prepare(s, req.hive or req.estate, ev, req.on, req.approve, rundir.dir)
+                result["staging"] = todo["staging"]
             if req.infra:
                 _infra(s, req, ev, rundir, result)
             if req.nixos:
                 # After infra: the hive is evaluated now, against what was provisioned.
-                if (req.prove or s.prove) and req.goal == "switch" and not req.preview:
+                if promoting:
+                    result["nodes"] = promote.apply(s, req.hive or req.estate, ev, todo, rundir.dir)
+                elif (req.prove or s.prove) and req.goal == "switch" and not req.preview:
                     result["nodes"] = prove.run(s, req.hive or req.estate, ev, req.on, rundir.dir)
                 else:
                     nixos.run(s, req.hive or req.estate, ev, req.goal, req.preview, req.on, rundir.dir)
                 result["nixos"] = "built" if req.preview else req.goal
                 if req.preview and req.compare:
                     result["nixos_changes"] = nixos.changes(s, req.hive or req.estate, ev, req.on, rundir.dir)
-        except (guard.GuardError, Cancelled, infra.EngineError, prove.ProveError) as e:
+        except (guard.GuardError, Cancelled, infra.EngineError, prove.ProveError,
+                staging.StagingError) as e:
             # A refused, cancelled or failed deploy still says what it planned
             # and, if an up had started, exactly how far it got (`stopped`).
             e.result = {**result, **(getattr(e, "result", None) or {})}  # type: ignore[union-attr]
