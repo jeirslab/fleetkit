@@ -651,8 +651,9 @@ class Pipeline:
                 return  # merged: its push moves the queue; closed: the late alert, then a person
             head = (pr.get("head") or {}).get("sha", "")
             made = (self.pending.get(str(n)) or [None])[-1]
-            if not self.required or head != made:
-                return  # only the revert the server pushed, and only behind checks; else a person merges it
+            base = (pr.get("base") or {}).get("ref")
+            if not self.required or head != made or base != self.branch:
+                return  # only the revert the server pushed, into its branch, behind checks; else a person merges it
             checks = self.forge.checks(r["repo"], head)
             failed = [f"{c}: {checks[c]}" for c in self.required
                       if checks.get(c) in ("failure", "cancelled", "timed_out", "action_required", "error",
