@@ -372,7 +372,7 @@ class Pipeline:
         self._update(r, None, skip_nodes=[])
         allow = r.get("allow") if what == "deploy" else None  # approved for this run's change, never a rollback
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on, allow=allow)
+            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on, **({"allow": allow} if allow else {}))
             self._update(r, None, jobs={**r.get("jobs", {}), f"{what}-preview:{e}": out.get("job")})
             if out["state"] != "succeeded":
                 return f"{what} preview of {e} {out['state']}: {out.get('error')}"
@@ -396,7 +396,7 @@ class Pipeline:
         on = tuple(n for n in self.nixos_on if n not in r.get("skip_nodes", []))
         allow = r.get("allow") if what == "deploy" else None
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=False, on=on, allow=allow)
+            out = self.deployer.deploy(e, sha, preview=False, on=on, **({"allow": allow} if allow else {}))
             # What is where: each estate's outcome is in the run's log.
             with self.lock:
                 if what == "deploy":
