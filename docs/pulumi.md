@@ -1140,7 +1140,9 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
 - **Verdict.** `POST /v1/runs/{id}/verdict {verdict, evidence}`. `pass`
   fast-forwards stable, comments the evidence on each ticket and sets it done;
   a ticket labelled `needs-measurement` (its effect shows only over time, or
-  after a step by hand) gets the comment and keeps its state.
+  after a step by hand), or named in the verdict's `keep_open` (the reviewer
+  found its change not live yet, e.g. on a host the server does not deploy),
+  gets the comment and keeps its state.
   `fail` redeploys the stable commit, pushes `fleetkit/revert-<run>` (one
   commit on the branch head restoring the range, titled with the run's ticket
   keys) and opens its PR, reopens each ticket with the findings and a link, and
