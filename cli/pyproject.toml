@@ -14,3 +14,6 @@ fleetkit = "fleetkit_cli.main:main"
 
 [tool.setuptools]
 packages = ["fleetkit_cli"]
+
+[tool.setuptools.package-data]
+fleetkit_cli = ["activate.sh"]

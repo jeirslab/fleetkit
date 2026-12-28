@@ -699,6 +699,55 @@ pushed, with the server's credentials present. A token that may run a stage
 can hold its own estate's deploy slot (one deploy per estate) for as long as
 its jobs run; it cannot hold another estate's.
 
+## Proven deployments (`--prove`, `FLEETKIT_PROVE`, `cli/fleetkit_cli/prove.py`)
+
+`colmena apply switch` that exits 0 says that commands ran. A proven
+deployment says that each node works, and puts back the ones that do not:
+
+1. Colmena builds and copies the systems (`push`, then `keys` where a node has
+   any). Nothing is activated; a build or a copy that fails, or a node that does
+   not answer, changes nothing anywhere.
+2. Each node activates the new system **on trial**, in a systemd unit of its
+   own (`activate.sh`, sent over SSH; the node needs nothing installed first):
+   `switch-to-configuration test`, which leaves the boot default alone.
+3. The node runs its checks until they pass twice in a row: no unit that had
+   not failed before has failed, and every `fleetkit.deploy.checks` exits 0.
+4. The runner connects again, on a new connection. That is the proof that the
+   node can still be reached, and only then does the system become permanent.
+
+When a step fails the **node itself** activates its previous system, also when
+its network is gone, or the trial is killed. A restart in between boots the old
+system too.
+
+```nix
+fleetkit.deploy = {
+  checks.api.script = "curl -sf http://127.0.0.1:8080/health";
+  checkTimeout = 120;     # seconds the checks have to pass
+  confirmTimeout = 120;   # seconds the runner has to come back
+  rollback = true;        # false for a release that changes the format of its data
+};
+```
+
+`rollback = false` makes the system permanent before it is activated and never
+goes back: a failed check is only reported. A generation is software and
+configuration; the data needs a snapshot.
+
+A node ends `healthy`, `rolled-back`, `unhealthy` (it runs the new system and
+does not pass) or `unknown` (no answer in time); the job's `result.nodes` has
+each with `expected`, `previous`, `running` and `detail`. Anything but
+`healthy` on every node fails the job. A job's record has a `status` beside its
+`state`: queued, deploying, applied (it ran, nothing says that it works),
+healthy, unhealthy, failed, unknown, cancelled.
+
+It is off by default: `deploy --prove`, `"prove": true` in a request, or
+`services.fleetkit.prove` for every switch the server runs, which no request
+can undo. It applies to the goal `switch` only. Limits: a new kernel or initrd
+is not tried, since neither runs before a restart; Pulumi's changes are not
+undone; and one node that goes back does not take the others with it.
+
+Tested by `cli/tests/test_prove.py`, `tests/activate.nix` (a NixOS VM: each way
+to fail) and `tests/lab_e2e.sh` (a container and a VM on a real Proxmox).
+
 ## Adopting what already exists (`fleetkit adopt`)
 
 A resource that exists but is not in a stack's state (a container made by

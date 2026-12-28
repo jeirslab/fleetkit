@@ -73,6 +73,7 @@ class Settings:
     sops: str = "sops"
     pulumi_home: Path | None = None
     git: GitSettings | None = None
+    prove: bool = False  # FLEETKIT_PROVE: every switch is proven (prove.py), whatever the request says
 
     def at(self, flake: Path) -> "Settings":
         """The same settings, on another checkout of the estate repo."""
@@ -129,6 +130,7 @@ class Settings:
             sops=os.environ.get("FLEETKIT_SOPS", "sops"),
             pulumi_home=Path(home) if home else None,
             git=git,
+            prove=os.environ.get("FLEETKIT_PROVE", "") in ("1", "true"),
         )
 
     def base_env(self) -> dict[str, str]:

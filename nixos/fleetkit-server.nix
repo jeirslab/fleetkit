@@ -242,6 +242,16 @@ in
         trusted authors are previewed and reported on the PR.
       '';
     };
+    prove = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Prove every switch: each node activates on trial, runs its checks
+        (fleetkit.deploy.checks) and keeps the system only when they pass and it
+        can still be reached; otherwise it returns to its previous one by itself
+        (docs/pulumi.md, "Proven deployments").
+      '';
+    };
     publicUrl = mkOption {
       type = types.nullOr types.str;
       default = null;
@@ -375,6 +385,7 @@ in
         FLEETKIT_STATE_DIR = cfg.stateDir;
         PULUMI_HOME = "${cfg.stateDir}/pulumi-home";
       }
+      // lib.optionalAttrs cfg.prove { FLEETKIT_PROVE = "1"; }
       // lib.optionalAttrs (cfg.publicUrl != null) {
         FLEETKIT_PUBLIC_URL = cfg.publicUrl;
         HOME = cfg.stateDir;
