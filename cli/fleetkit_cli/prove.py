@@ -52,7 +52,7 @@ def selected(on: list[str], nodes: dict[str, list[str]]) -> list[str]:
     """Colmena's --on: a node name or an @tag, each a glob; empty: every node.
     A name that selects nothing is refused: nothing deployed is not a success."""
     out: set[str] = set()
-    for pat in on:
+    for pat in (p.strip() for x in on for p in x.split(",")):
         hit = {n for n, tags in nodes.items()
                if (any(fnmatch.fnmatchcase(t, pat[1:]) for t in tags) if pat.startswith("@")
                    else fnmatch.fnmatchcase(n, pat))}
@@ -111,7 +111,8 @@ def ssh_command(node: dict[str, Any], script: str) -> list[str]:
 def ask(node: dict[str, Any], script: str, stdin: str = "", timeout: float = 120) -> dict[str, str]:
     """-> {state, running, detail} of the node's last answer; {error} when it gave none."""
     try:
-        p = subprocess.run(ssh_command(node, script), input=stdin, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(ssh_command(node, script), input=stdin, capture_output=True, text=True, errors="replace",
+                           timeout=timeout)
         out, err = p.stdout, p.stderr
     except subprocess.TimeoutExpired as e:
         out, err = nixos._text(e.stdout), f"no answer in {timeout:.0f} s"  # noqa: SLF001
@@ -152,9 +153,9 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
     # this only waits for it.
     did = uuid.uuid4().hex[:12]
     file = f"/run/fleetkit/{did}.sh"
-    end = {n: clock() + ACTIVATION + about[n]["timeout"] + 120 for n in names}
 
     def prove(n: str) -> dict[str, Any]:
+        end = clock() + ACTIVATION + about[n]["timeout"] + 120  # its own: it may have waited for a free worker
         r = {"state": "starting", "expected": tops[n], "previous": before[n]["running"], "running": None, "detail": ""}
 
         def heard(a: dict[str, str]) -> None:
@@ -164,7 +165,7 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
 
         heard(ask(about[n], f"mkdir -p -m 700 /run/fleetkit && cat >{file} && bash {file} start {did} {tops[n]}",
                   SCRIPT.read_text()))
-        while r["state"] not in FINAL and r["state"] not in ("busy", "absent", "unknown") and clock() < end[n]:
+        while r["state"] not in FINAL and r["state"] not in ("busy", "absent", "unknown") and clock() < end:
             heard(ask(about[n], f'if [ -e {file} ]; then bash {file} settle {did} 20; else '
                                 f'echo "fleetkit:unknown $(readlink -e /run/current-system) '
                                 f'the node knows nothing of the activation (restarted?)"; fi'))
@@ -190,9 +191,11 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
     return out
 
 
-def status(state: str, result: Optional[dict[str, Any]]) -> str:
+def status(state: str, result: Optional[dict[str, Any]], preview: bool = False) -> str:
     """A job's state in the words of deployment tracking. `applied`: every
-    stage ran and nothing says whether it works."""
+    stage ran and nothing says whether it works. `previewed`: nothing changed."""
+    if preview and state == "succeeded":
+        return "previewed"
     if state in ("queued", "interrupted", "cancelled"):
         return {"interrupted": "unknown"}.get(state, state)
     if state == "running":

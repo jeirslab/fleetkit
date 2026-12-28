@@ -710,14 +710,15 @@ deployment says that each node works, and puts back the ones that do not:
 2. Each node activates the new system **on trial**, in a systemd unit of its
    own (`activate.sh`, sent over SSH; the node needs nothing installed first):
    `switch-to-configuration test`, which leaves the boot default alone.
-3. The node runs its checks until they pass twice in a row: no unit that had
-   not failed before has failed, and every `fleetkit.deploy.checks` exits 0.
+3. The node runs its checks until they pass twice in a row: no unit fails, or
+   keeps being restarted, that did not before, and every `fleetkit.deploy.checks` exits 0.
 4. The runner connects again, on a new connection. That is the proof that the
    node can still be reached, and only then does the system become permanent.
 
 When a step fails the **node itself** activates its previous system, also when
-its network is gone, or the trial is killed. A restart in between boots the old
-system too.
+its network is gone, or the trial is killed. A restart in between boots
+whatever was the boot default before (after an earlier `--goal boot` that is not
+the system that ran).
 
 ```nix
 fleetkit.deploy = {
@@ -736,12 +737,13 @@ A node ends `healthy`, `rolled-back`, `unhealthy` (it runs the new system and
 does not pass) or `unknown` (no answer in time); the job's `result.nodes` has
 each with `expected`, `previous`, `running` and `detail`. Anything but
 `healthy` on every node fails the job. A job's record has a `status` beside its
-`state`: queued, deploying, applied (it ran, nothing says that it works),
+`state`: queued, deploying, previewed, applied (it ran, nothing says that it works),
 healthy, unhealthy, failed, unknown, cancelled.
 
 It is off by default: `deploy --prove`, `"prove": true` in a request, or
 `services.fleetkit.prove` for every switch the server runs, which no request
-can undo. It applies to the goal `switch` only. Limits: a new kernel or initrd
+can undo. The server itself is then not restarted by a deploy of its own host
+(the job would end with it): restart it afterwards. It applies to the goal `switch` only. Limits: a new kernel or initrd
 is not tried, since neither runs before a restart; Pulumi's changes are not
 undone; and one node that goes back does not take the others with it.
 

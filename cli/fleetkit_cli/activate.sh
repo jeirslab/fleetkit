@@ -27,15 +27,14 @@ say() { printf '%s %s\n' "$1" "$(printf '%s' "${2:-}" | tr -s '\n\t ' ' ' | cut 
 state() { cut -d' ' -f1 "$S.state" 2>/dev/null; }
 answer() { printf 'fleetkit:%s %s %s\n' "$(state)" "$(live)" "$(cut -s -d' ' -f2- "$S.state")"; }
 settled() { case "$(state)" in healthy | unhealthy | rolled-back | rollback-failed) return 0 ;; esac; return 1; }
-failed() { systemctl list-units --state=failed --plain --no-legend | cut -d' ' -f1 | sort; }
+# A unit that crashes and is started again never becomes `failed`.
+failed() { systemctl list-units --state=failed,auto-restart --plain --no-legend | cut -d' ' -f1 | sort; }
 conf() { # <toplevel>: its settings, or the defaults of nixos/deploy.nix
   ROLLBACK=1 CHECK_TIMEOUT=120 CONFIRM_TIMEOUT=120
   [ -r "$1/etc/fleetkit/deploy.conf" ] && . "$1/etc/fleetkit/deploy.conf"
 }
-permanent() { # <toplevel>
-  if [ "$(readlink -e $PROFILE)" != "$1" ]; then
-    nix-env -p $PROFILE --set "$1" && "$1/bin/switch-to-configuration" boot
-  fi
+permanent() { # <toplevel>; the boot entry also when the profile has it already: an earlier deploy may have stopped between the two
+  { [ "$(readlink -e $PROFILE)" = "$1" ] || nix-env -p $PROFILE --set "$1"; } && "$1/bin/switch-to-configuration" boot
 }
 back() { # <why>: the end of a trial that failed
   prev=$(cat "$S.prev") new=$(cat "$S.new")
@@ -56,7 +55,7 @@ back() { # <why>: the end of a trial that failed
 }
 check() { # -> what is wrong, nothing when all is well
   new=$(cat "$S.new")
-  comm -13 "$S.failed" <(failed) | sed 's/^/unit failed: /'
+  comm -13 "$S.failed" <(failed) | sed 's/^/unit failed or keeps restarting: /'
   for c in "$new"/etc/fleetkit/checks/*; do
     [ -x "$c" ] || continue
     out=$("$c" 2>&1) || printf 'check %s failed (exit %s): %s\n' "${c##*/}" $? "$(printf '%s' "$out" | tail -n 3)"

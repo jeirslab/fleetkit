@@ -39,6 +39,12 @@ builtins.mapAttrs
                   serviceConfig.Type = "oneshot";
                   script = "exit 3";
                 };
+                loop.systemd.services.loops = {
+                  wantedBy = [ "multi-user.target" ];
+                  serviceConfig.Restart = "always";
+                  serviceConfig.RestartSec = 5;
+                  script = "exit 1";
+                };
                 # Works, says its own checks, and nobody can reach it.
                 cutoff.networking.firewall.extraCommands = "ip46tables -I nixos-fw 1 -i eth1 -j DROP";
                 newdata = {
@@ -96,6 +102,11 @@ builtins.mapAttrs
       with subtest("so does a unit that fails"):
           assert trial("unit").startswith("fleetkit:rolled-back")
           assert live() == old
+
+      idle()
+      with subtest("and one that keeps crashing, which systemd never calls failed"):
+          said = trial("loop")
+          assert said.startswith("fleetkit:rolled-back") and "loops.service" in said, said
 
       idle()
       with subtest("a host that nobody reaches returns by itself"):

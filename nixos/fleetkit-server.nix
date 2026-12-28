@@ -393,6 +393,11 @@ in
       // lib.optionalAttrs (cfg.tokens != { }) {
         FLEETKIT_API_TOKENS_FILE = "${cfg.tokensFile}";
       };
+      # The deploy of the server's own host must outlive the activation: a
+      # restart would end the job, nobody would confirm, and the host would go back.
+      # shortcut: a new version of the server runs after its next restart, until
+      # the deploy client can pick a trial up again after one.
+      restartIfChanged = !cfg.prove;
       serviceConfig = {
         ExecStart = "${lib.getExe cfg.package} serve --listen ${cfg.listen} --workers ${toString cfg.workers}";
         EnvironmentFile = cfg.environmentFile;

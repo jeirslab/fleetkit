@@ -55,8 +55,9 @@ class Job:
 
     def record(self) -> dict[str, Any]:
         return {
-            "id": self.id, "state": self.state, "status": prove.status(self.state, self.result), "by": self.by, "request": self.request.model_dump(),
+            "id": self.id, "state": self.state, "by": self.by, "request": self.request.model_dump(),
             "created": self.created, "started": self.started, "finished": self.finished,
+            "status": prove.status(self.state, self.result, self.request.preview),
             "result": self.result, "error": self.error, "events": len(self.events),
         }
 

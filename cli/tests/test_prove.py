@@ -22,7 +22,7 @@ def hive(monkeypatch, estate):
     """The nodes; `says`: what each answers, in order (the last one repeats)."""
     class H:
         nodes = {"web": node(tags=["lxc", "front"]), "db": node(tags=["vm"])}
-        says, colmena, scripts, now = {}, [], [], 0.0
+        says, colmena, scripts, now, tick = {}, [], [], 0.0, 60
     h = H()
     monkeypatch.setattr(prove, "describe", lambda s, f: h.nodes)
     monkeypatch.setattr(prove, "toplevels", lambda s, f, names: {n: f"/nix/store/new-{n}" for n in names})
@@ -39,7 +39,7 @@ def hive(monkeypatch, estate):
     monkeypatch.setattr(prove, "ask", ask)
 
     def tick(seconds=0):
-        h.now += 60
+        h.now += h.tick
     h.run = lambda on=None: prove.run(estate.s, "mini", Emitter(lambda e: None), on, estate.tmp,
                                       clock=lambda: h.now, sleep=tick)
     return h
@@ -80,6 +80,7 @@ def test_selection_is_colmenas(hive):
     nodes = {n: a["tags"] for n, a in hive.nodes.items()}
     assert prove.selected([], nodes) == ["db", "web"]
     assert prove.selected(["@fr*", "d?"], nodes) == ["db", "web"]
+    assert prove.selected(["web,db"], nodes) == ["db", "web"]
     with pytest.raises(nixos.NixosError, match="selects no node"):
         prove.selected(["wbe"], nodes)
 
@@ -103,6 +104,16 @@ def test_answers_are_read_among_other_output(monkeypatch):
     assert prove.ask(node(), "echo motd; echo fleetkit:rolled-back /nix/store/x check a failed: b") == {
         "state": "rolled-back", "running": "/nix/store/x", "detail": "check a failed: b"}
     assert prove.ask(node(), "echo gone >&2; exit 255") == {"error": "gone"}
+    assert prove.ask(node(), r"printf 'fleetkit:healthy /nix/store/x cut \303'")["state"] == "healthy"  # half a letter
+
+
+def test_a_node_that_waited_for_a_worker_has_its_whole_time(hive):
+    hive.nodes = {f"n{i:02}": node() for i in range(40)}
+    # The first 16 hold every worker for 1040 of the 1260 seconds; the others need 480 more.
+    hive.says = {n: [*[("checking", OLD, "")] * (14 if i < 16 else 5), ("healthy", f"/nix/store/new-{n}", "")]
+                 for i, n in enumerate(hive.nodes)}
+    hive.tick = 5
+    assert {r["state"] for r in hive.run().values()} == {"healthy"}
 
 
 def test_when_a_deploy_is_proven(estate, monkeypatch):
@@ -139,6 +150,7 @@ def test_a_jobs_status(tmp_path):
         assert on_disk == j.record()["status"]
         return j.state, on_disk
     assert status() == ("succeeded", "applied")
+    assert status(preview=True) == ("succeeded", "previewed")
     assert status(prove=True) == ("succeeded", "healthy")
     assert status(on=["bad"]) == ("failed", "unhealthy")
     assert status(on=["gone"]) == ("failed", "unknown")
