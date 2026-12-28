@@ -1,0 +1,25 @@
+# The check every pull request into unstable or stable reports: the deploy runner (cli/) builds,
+# and its test suite runs as part of that build (pytestCheckHook).
+#
+# Runs on the organisation's ephemeral runner bs-runner (label `blockspace`: no root, nothing outlives
+# a job), never on a GitHub-hosted runner. This repository is public, so pull requests from forks
+# are not run on it: their job is skipped, which is no check at all; review a fork's change by hand.
+name: pr-check
+on:
+  pull_request:
+    branches: [unstable, stable]
+permissions:
+  contents: read
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  cli:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, blockspace]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: nix build -L --no-link .#fleetkit
