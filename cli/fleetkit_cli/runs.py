@@ -25,7 +25,8 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             FLEETKIT_VERIFIED_ON selects (none by default), less the protected
             ones whose toplevel does not change: those are never touched.
   verdict   POST /v1/runs/{id}/verdict. pass: fast-forward stable to the run's
-            commit, comment the evidence on each ticket, set it done. fail:
+            commit, comment the evidence on each ticket, set it done (not one
+            labelled needs-measurement: it stays as it is). fail:
             preview and redeploy the stable commit (the same gate as a run),
             open a pull request reverting the range on the deploy branch, reopen
             each ticket with the findings, dispatch work.requested; the queue
@@ -523,9 +524,18 @@ class Pipeline:
             return
         note = f"Verified live by {r['verdict']['by']} ({self.url(r)}); {self.stable} is now {r['sha'][:12]}.\n\n" \
                f"{r['verdict']['evidence']}"
-        self._each_ticket(r, lambda t, k: (t.comment(k, note), t.set_state(k, self.done_state)))
+        self._each_ticket(r, lambda t, k: self._close(t, k, note))
         self._set(r, "passed", f"{self.stable} fast-forwarded to {r['sha'][:12]}")
         self.resume()
+
+    def _close(self, t: Tracker, k: str, note: str) -> None:
+        """A ticket labelled needs-measurement keeps its state: its effect is
+        measured over time, after the run (INFRA-1509)."""
+        if "needs-measurement" in ((t.get(k) or {}).get("labels") or []):
+            t.comment(k, note + "\n\nLeft open: labelled needs-measurement.")
+            return
+        t.comment(k, note)
+        t.set_state(k, self.done_state)
 
     def _no_auto_revert(self, r: dict[str, Any]) -> list[str]:
         """Tickets that forbid an automatic revert, or might: one the tracker
