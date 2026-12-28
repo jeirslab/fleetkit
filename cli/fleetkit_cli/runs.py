@@ -29,8 +29,9 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             preview and redeploy the stable commit (the same gate as a run),
             open a pull request reverting the range on the deploy branch, reopen
             each ticket with the findings, dispatch work.requested; the queue
-            waits until that revert is merged (by a person or an agent; its
-            checks gate it like any merge). A ticket labelled no-auto-revert, a
+            waits until that revert is merged. The server merges it itself once
+            its required checks are green (INFRA-1101); a required check that
+            fails stops the queue (needs-operator, alerted). A ticket labelled no-auto-revert, a
             revert that conflicts, or a rollback the gate stops waits for a
             person instead.
   timeout   no verdict within FLEETKIT_REVIEW_TIMEOUT seconds (default 1800):
@@ -78,6 +79,8 @@ class Forge(Protocol):
     def commit(self, repo: str, sha: str) -> dict[str, Any]: ...
     def fast_forward(self, repo: str, branch: str, sha: str) -> None: ...
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]: ...
+    def pull(self, repo: str, number: int) -> dict[str, Any]: ...
+    def merge_pull(self, repo: str, number: int, sha: str) -> None: ...
 
 
 class Tracker(Protocol):
@@ -254,7 +257,7 @@ class Pipeline:
             if undone is not None:
                 self._remember(self.reverted, [*undone, sha])
             for r in self.runs.values():
-                if r["state"] == "reverting" and r.get("revert_pr") == pr:
+                if r["state"] in ("reverting", "needs-operator") and r.get("revert_pr") == pr:
                     self._set(r, "failed", f"the revert (#{pr}) is merged")
             # Checked again under the lock: two deliveries of one merge race.
             dup = self._duplicate(sha)
@@ -618,8 +621,41 @@ class Pipeline:
             else:
                 self._update(r, "the revert is still not merged", late=True)
                 self.alert(f"fleetkit run {r['id']}: revert {r.get('revert_url')} not merged; the queue waits")
+        with self.lock:
+            reverting = [r for r in self.runs.values() if r["state"] == "reverting" and r.get("revert_pr")]
+        for r in reverting:
+            self._merge_revert(r)
         # A queued merge whose start failed (a fetch) is tried again here.
         self.resume()
+
+    def _merge_revert(self, r: dict[str, Any]) -> None:
+        """Merge a failed run's revert once its required checks are green; a
+        failed one stops the queue for a person. Pending: asked again next tick.
+        The merge's push then reaches trigger() like any other."""
+        n = r["revert_pr"]
+        try:
+            pr = self.forge.pull(r["repo"], n)
+            if pr.get("merged") or pr.get("state") != "open":
+                return  # merged: its push moves the queue; closed: the late alert, then a person
+            head = (pr.get("head") or {}).get("sha", "")
+            made = (self.pending.get(str(n)) or [None])[-1]
+            if not self.required or head != made:
+                return  # only the revert the server pushed, and only behind checks; else a person merges it
+            checks = self.forge.checks(r["repo"], head)
+            failed = [f"{c}: {checks[c]}" for c in self.required
+                      if checks.get(c) in ("failure", "cancelled", "timed_out", "action_required", "error",
+                                           "startup_failure", "stale")]
+            if failed:
+                self._set(r, "needs-operator", f"the revert #{n} has required checks that failed "
+                          f"({', '.join(failed)}); not merged", alert=True, expect=("reverting",))
+                return
+            if all(checks.get(c) in OK_CHECK for c in self.required):
+                self.forge.merge_pull(r["repo"], n, head)
+                self._update(r, f"revert #{n} merged by the server: its required checks are green")
+        except Exception as e:  # noqa: BLE001 - asked again next tick; a revert left unmerged is alerted
+            if not r.get("merge_error"):
+                self._update(r, f"revert #{n} could not be merged: {e}", merge_error=True)
+                self.alert(f"fleetkit run {r['id']}: revert {r.get('revert_url')} could not be merged: {e}")
 
     def resolve(self, rid: str, note: str, by: str, accept: bool = False, stable: bool = False,
                 allow: Optional[dict[str, list[str]]] = None) -> dict[str, Any]:
@@ -641,7 +677,7 @@ class Pipeline:
                                  "resolve without allow and approve on the run that stops")
             if set(allow) - {"replace", "delete", "update", "create"}:
                 raise ValueError(f"allow takes replace, delete, update, create; not {sorted(allow)}")
-            if accept and r["state"] == "reverting":
+            if accept and (r["state"] == "reverting" or (r.get("verdict") or {}).get("verdict") == "fail"):
                 raise ValueError(f"run {rid} failed review and is being reverted; it is not run again")
             if stable and (r.get("verdict") or {}).get("verdict") == "fail":
                 raise ValueError(f"run {rid} failed review; stable does not move to it")
