@@ -96,16 +96,18 @@ in
     };
     sites.lab = site // {
       region = "lab";
-      networks.lan = {
-        cidr = "${lab.net}.0/24";
-        gateway = "lab/lan/node";
-        routers.node = {
-          address = "${lab.net}.1";
-          provides = [ "gateway" ];
+      networks = {
+        lan = {
+          cidr = "${lab.net}.0/24";
+          gateway = "lab/lan/node";
+          routers.node = {
+            address = "${lab.net}.1";
+            provides = [ "gateway" ];
+          };
         };
+        trial = trial "lab";
+        outside.cidr = "${lab.host}/32";
       };
-      networks.trial = trial "lab";
-      networks.outside.cidr = "${lab.host}/32";
       bridges.${lab.bridge}.network = "lab/lan";
       bridges.${lab.stageBridge}.network = "lab/trial";
       nodes.${lab.node} = {

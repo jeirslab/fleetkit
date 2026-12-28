@@ -345,7 +345,7 @@ let
       bridge = byId t.bridge site.bridges;
       server = id: {
         inherit id;
-        address = (byId id cfg.sites.${siteOf id}.nodes).address;
+        inherit (byId id cfg.sites.${siteOf id}.nodes) address;
         user = cfg.sites.${siteOf id}.providers.proxmox.ssh.username;
       };
       router = byId net.gateway net.routers;
