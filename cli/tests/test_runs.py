@@ -801,10 +801,12 @@ def test_github_checks_a_later_event_of_the_same_workflow_clears_red(monkeypatch
     def req(method, path, body=None):
         if "/status" in path:
             return {"statuses": []}
+        if "/pulls" in path:
+            return [{"number": 7, "head": {"sha": "abc"}}, {"number": 9, "head": {"sha": "release"}}]
         if "/actions/runs" in path:
             f = ".github/workflows/ticket-key.yml"
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request", "pull_requests": [{"number": 7}]},
-                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request", "pull_requests": [{"number": 7}]}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request"},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request"}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
@@ -823,6 +825,8 @@ def test_github_checks_a_dispatched_run_that_skips_cannot_hide_red(monkeypatch):
     def req(method, path, body=None):
         if "/status" in path:
             return {"statuses": []}
+        if "/pulls" in path:
+            return [{"number": 7, "head": {"sha": "abc"}}, {"number": 9, "head": {"sha": "release"}}]
         if "/actions/runs" in path:
             f = ".github/workflows/ci.yml"
             return {"workflow_runs": [{"check_suite_id": 1, "name": "ci", "path": f, "event": "pull_request"},
@@ -846,11 +850,13 @@ def test_github_checks_another_pull_request_on_the_same_commit_cannot_hide_red(m
     def req(method, path, body=None):
         if "/status" in path:
             return {"statuses": []}
+        if "/pulls" in path:  # a second PR (or a fork's) with the same commit
+            return [{"number": 7, "head": {"sha": "abc"}}, {"number": 8, "head": {"sha": "abc"}}]
         if "/actions/runs" in path:
             f, ev = ".github/workflows/ticket-key.yml", "pull_request"
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": ev, "pull_requests": [{"number": 7}]},
-                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": ev, "pull_requests": [{"number": 8}]},
-                                      {"check_suite_id": 3, "name": "ticket-key", "path": f, "event": ev, "pull_requests": []}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": ev},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": ev},
+                                      {"check_suite_id": 3, "name": "ticket-key", "path": f, "event": ev}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
