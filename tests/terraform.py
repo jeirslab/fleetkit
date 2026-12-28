@@ -197,6 +197,7 @@ EXPECT = {"gaps": {
         "disk": [{"datastore_id": "local", "interface": "scsi0", "size": 8}],
         "lifecycle": {"ignore_changes": ["clone"]},
         "started": True,
+        "cpu": {"type": "Skylake-Client-noTSX-IBRS", "flags": ["+nested-virt"]},
         "depends_on": [f"{VM}.base"],
     },
 }, "addon": {

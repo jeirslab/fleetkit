@@ -80,7 +80,7 @@ fields that exist for one kind only are rejected on the other with
   `lxcExtraConf`, `idmap`, `devicePassthrough`,
   disk role `mount`, disk fields
   `path readOnly quota shared mountOptions`.
-- vm only: `cpu.type`, `memory.floatingMiB`, `vm.*` (`vm.template` among
+- vm only: `cpu.type`, `cpu.flags`, `memory.floatingMiB`, `vm.*` (`vm.template` among
   them), `source.cdrom`, `source.image`,
   `initialization.userAccount.username`,
   `hostpci`, `networkInterfaces.*.model`, disk role `data`, disk fields

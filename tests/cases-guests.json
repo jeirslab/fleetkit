@@ -100,6 +100,14 @@
       ]
     },
     {
+      "name": "cpu-flags-on-lxc",
+      "description": "CPU flags on a container",
+      "expect": "fleet\\.guests\\.gaps\\.mapped\\.cpu\\.flags: is vm-only but kind is \"lxc\"",
+      "module": [
+        "_: { fleet.guests.gaps.mapped.cpu.flags = [ \"+nested-virt\" ]; }"
+      ]
+    },
+    {
       "name": "efi-on-lxc",
       "description": "an EFI disk on a container",
       "expect": "fleet\\.guests\\.gaps\\.mapped\\.vm\\.efiDisk: is vm-only but kind is \"lxc\"",
