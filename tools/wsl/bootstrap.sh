@@ -38,6 +38,12 @@ usage: wsl-bootstrap --repo URL [options]
   --nixpkgs REF      nixpkgs with --module (default: github:NixOS/nixpkgs/nixos-unstable)
   --nixos-wsl REF    NixOS-WSL with --module (default: github:nix-community/NixOS-WSL/main)
   --no-switch        write /etc/nixos and build, but do not switch
+  --debug            trace every command (bash -x, with times), print the
+                     environment and the files written, and have nix print
+                     build logs and evaluation traces (-L --show-trace)
+  --log FILE         also write everything printed to FILE (appended), e.g. a
+                     path under /mnt/c to read from Windows. Tokens are
+                     redacted from the screen and the file in both modes
   -h, --help
 
 environment:
@@ -52,7 +58,13 @@ die() {
   printf 'wsl-bootstrap: %s\n' "$*" >&2
   exit 1
 }
-log() { printf '==> %s\n' "$*" >&2; }
+log() {
+  if [ "$debug" -eq 1 ]; then
+    printf '==> [%(%T)T] %s\n' -1 "$*" >&2
+  else
+    printf '==> %s\n' "$*" >&2
+  fi
+}
 valid_user() { [[ "$1" =~ ^[a-z_][a-z0-9_-]*$ ]] || die "not a valid user name: $1"; }
 # A Nix string literal.
 nix_str() { jq -Rn --arg s "$1" '$s'; }
@@ -70,6 +82,9 @@ fleetkit="github:jeirslab/fleetkit/unstable"
 nixpkgs="github:NixOS/nixpkgs/nixos-unstable"
 nixos_wsl="github:nix-community/NixOS-WSL/main"
 switch=1
+debug=0
+logfile=""
+args=("$@")
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -86,12 +101,72 @@ while [ $# -gt 0 ]; do
     --nixos-wsl) nixos_wsl="${2:?}"; shift 2 ;;
     --https) https=1; shift ;;
     --no-switch) switch=0; shift ;;
+    --debug) debug=1; shift ;;
+    --log) logfile="${2:?}"; shift 2 ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
 done
 
 [ -n "$repo" ] || { usage >&2; die "--repo is required"; }
+
+# Tokens out of what is shown and logged: the one handed in, and anything shaped like a GitHub token.
+redact() {
+  local t="${FLEETKIT_GIT_TOKEN:-}" line
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -z "$t" ] || line="${line//"$t"/<redacted>}"
+    printf '%s\n' "$line"
+  done | sed -E 's/(gh[pousr]_|github_pat_)[A-Za-z0-9_]+/\1<redacted>/g'
+}
+
+# --debug and --log: run again with everything (stdout, stderr, the trace) through redact, and
+# with --log into the file too. stdin stays the terminal, for the SSH key prompt.
+if { [ "$debug" -eq 1 ] || [ -n "$logfile" ]; } && [ -z "${_WSL_BOOTSTRAP_LOGGED:-}" ]; then
+  export _WSL_BOOTSTRAP_LOGGED=1
+  if [ -n "$logfile" ]; then
+    mkdir -p "$(dirname "$logfile")"
+    printf '\n===== wsl-bootstrap %s =====\n' "$(date -Is)" >>"$logfile"
+  fi
+  set +e
+  if [ -n "$logfile" ]; then
+    "$BASH" "$0" "${args[@]}" 2>&1 | redact | tee -a "$logfile"
+  else
+    "$BASH" "$0" "${args[@]}" 2>&1 | redact
+  fi
+  status=${PIPESTATUS[0]}
+  if [ -n "$logfile" ]; then
+    printf '===== exit %s =====\n' "$status" >>"$logfile"
+    printf '==> log: %s\n' "$logfile" >&2
+  fi
+  exit "$status"
+fi
+
+nix_debug=()
+if [ "$debug" -eq 1 ]; then
+  nix_debug=(-L --show-trace)
+  log "debug: wsl-bootstrap ${args[*]}"
+  {
+    echo "--- system"
+    uname -a
+    nixos-version 2>&1 || true
+    nix --version 2>&1 || true
+    git --version 2>&1 || true
+    id
+    echo "WSL_DISTRO_NAME=${WSL_DISTRO_NAME:-} WSL_INTEROP=${WSL_INTEROP:-}"
+    echo "token given: $([ -n "${FLEETKIT_GIT_TOKEN:-}" ] && echo yes || echo no), user: ${FLEETKIT_GIT_USER:-}"
+    echo "--- disk and memory"
+    df -h / /nix /tmp 2>&1 || true
+    free -m 2>&1 || true
+    echo "--- /etc/wsl.conf"
+    cat /etc/wsl.conf 2>&1 || true
+    echo
+    echo "--- network"
+    getent hosts github.com 2>&1 || echo "github.com does not resolve"
+    echo "---"
+  } >&2
+  PS4='+ [\t] ${LINENO}: '
+  set -x
+fi
 [ "$(id -u)" -eq 0 ] || die "run as root (wsl -d NixOS -u root ...)"
 [ -z "$host" ] || [ -z "$module" ] || die "--host and --module are exclusive"
 [ -z "$user" ] || valid_user "$user"
@@ -179,7 +254,8 @@ until remote ls-remote --symref "$repo" HEAD >"$probe/head" 2>"$probe/err"; do
   if [ "$is_ssh" -eq 1 ] && [ -t 0 ] && [ "$tries" -le 5 ]; then
     printf '\nAdd this public key to %s (a read-only deploy key is enough):\n\n  %s\n\n' \
       "${repo_host:-the forge}" "$(cat "$key.pub")" >&2
-    read -r -p "Press Enter once it is added (Ctrl-C to stop) " _
+    printf 'Press Enter once it is added (Ctrl-C to stop)\n' >&2
+    read -r _
   elif [ "$is_ssh" -eq 0 ] && [ -z "${FLEETKIT_GIT_TOKEN:-}" ] && [ -z "$cred_helper" ]; then
     die "cannot read $repo; a private https repository needs FLEETKIT_GIT_TOKEN or --credential-helper"
   else
@@ -234,7 +310,7 @@ own_checkout() {
 own_checkout "$work"
 target="git+file://$work"
 attr_names() {
-  nix eval --json "$target#$1" --apply builtins.attrNames 2>/dev/null | jq -r '.[]' || true
+  nix eval "${nix_debug[@]}" --json "$target#$1" --apply builtins.attrNames 2>/dev/null | jq -r '.[]' || true
 }
 
 if [ -n "$module" ]; then
@@ -248,20 +324,20 @@ else
     # nixosConfigurations that are NixOS-WSL systems (evaluates every system a little).
     # shellcheck disable=SC2016
     pick='cs: builtins.filter (n: (builtins.tryEval (cs.${n}.config.wsl.enable or false)).value == true) (builtins.attrNames cs)'
-    mapfile -t wsl_hosts < <(nix eval --json "$target#nixosConfigurations" --apply "$pick" | jq -r '.[]')
+    mapfile -t wsl_hosts < <(nix eval "${nix_debug[@]}" --json "$target#nixosConfigurations" --apply "$pick" | jq -r '.[]')
     case "${#wsl_hosts[@]}" in
       1) host="${wsl_hosts[0]}" ;;
       0) die "$repo has no NixOS-WSL nixosConfigurations (wsl.enable); pass --module ATTR to build a module on NixOS-WSL (modules: $(attr_names nixosModules | tr '\n' ' '))" ;;
       *) die "several NixOS-WSL hosts in $repo, pass --host: ${wsl_hosts[*]}" ;;
     esac
   else
-    [ "$(nix eval --json "$target#nixosConfigurations" --apply "cs: cs.\"$host\".config.wsl.enable or false")" = true ] \
+    [ "$(nix eval "${nix_debug[@]}" --json "$target#nixosConfigurations" --apply "cs: cs.\"$host\".config.wsl.enable or false")" = true ] \
       || die "nixosConfigurations.$host is missing or not a NixOS-WSL system (wsl.enable)"
   fi
-  sys_host="$(nix eval --raw "$target#nixosConfigurations.$host.config.networking.hostName")"
+  sys_host="$(nix eval "${nix_debug[@]}" --raw "$target#nixosConfigurations.$host.config.networking.hostName")"
   sys_host="${sys_host:-$host}"
   if [ -z "$user" ]; then
-    user="$(nix eval --raw "$target#nixosConfigurations.$host.config.wsl.defaultUser")"
+    user="$(nix eval "${nix_debug[@]}" --raw "$target#nixosConfigurations.$host.config.wsl.defaultUser")"
     log "default user from the configuration: $user"
   fi
   log "building nixosConfigurations.$host (host name $sys_host)"
@@ -385,18 +461,25 @@ fi
 
 rm -f /etc/nixos/flake.lock
 printf 'user=%s\ndir=%s\nhost=%s\n' "$user" "$dir" "$sys_host" >/etc/nixos/wsl-bootstrap.env
+if [ "$debug" -eq 1 ]; then
+  for f in /etc/nixos/flake.nix /etc/nixos/local.nix /etc/nixos/wsl-bootstrap.env; do
+    printf -- '--- %s\n' "$f" >&2
+    cat "$f" >&2
+    echo >&2
+  done
+fi
 
 log "building /etc/nixos#$sys_host"
 if [ "$switch" -eq 0 ]; then
-  nixos-rebuild build --flake "/etc/nixos#$sys_host"
+  nixos-rebuild build "${nix_debug[@]}" --flake "/etc/nixos#$sys_host"
   rm -f result
   log "built; not switched (--no-switch)"
   exit 0
 fi
 
-if ! nixos-rebuild switch --flake "/etc/nixos#$sys_host"; then
+if ! nixos-rebuild switch "${nix_debug[@]}" --flake "/etc/nixos#$sys_host"; then
   log "switch failed; making it the boot generation instead (applies on the next start)"
-  nixos-rebuild boot --flake "/etc/nixos#$sys_host"
+  nixos-rebuild boot "${nix_debug[@]}" --flake "/etc/nixos#$sys_host"
 fi
 
 # Lock the checkout again with the nix of the system just built: Nix versions can

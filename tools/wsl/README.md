@@ -49,12 +49,31 @@ To skip GCM, set `FLEETKIT_GIT_TOKEN` (and optionally `FLEETKIT_GIT_USER`)
 before running. SSH URLs work too: the bootstrap makes a key for the clone,
 prints it, and waits for you to add it to the repository as a deploy key.
 
+### Debug log
+
+For a first run, or one that failed, add `-DebugLog`:
+
+```powershell
+.\install.ps1 -Repo https://github.com/you/infra.git -DebugLog
+```
+
+It writes `%USERPROFILE%\fleetkit-wsl-install-<time>.log` (or `-LogFile <path>`):
+Windows, PowerShell and WSL versions, `.wslconfig`, free disk, every `wsl.exe`
+call with its output and exit code, and the bootstrap run with `--debug`
+(each command traced with its time, the generated `/etc/nixos` files, nix build
+logs and evaluation traces). A script error ends up in it with its line. Tokens
+are replaced by `<redacted>`, so the file can be shared. An elevated or resumed
+(after a reboot) run appends to the same file.
+
+Inside an instance, `wsl-bootstrap --debug --log FILE` does the same for the
+bootstrap alone; `FILE` under `/mnt/c/...` is readable from Windows.
+
 ### Parameters
 
 `-Distro` (`NixOS`), `-Location` (`%LOCALAPPDATA%\WSL\<Distro>`), `-VhdSize`
 (`40GB`), `-Release` (`latest`), `-Repo`, `-User` (default: the host's
 `wsl.defaultUser`), `-Ref`, `-Config`, `-Module`, `-Fleetkit`
-(`github:jeirslab/fleetkit/unstable`), `-NoReboot`. Without `-Repo` it only
+(`github:jeirslab/fleetkit/unstable`), `-NoReboot`, `-DebugLog`, `-LogFile`. Without `-Repo` it only
 installs NixOS-WSL.
 
 ## Inside an existing NixOS-WSL
