@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from fleetkit_cli import adapters, nixos
 from fleetkit_cli.events import Emitter
 from fleetkit_cli.api import create_app
-from fleetkit_cli.github import GitHub
+from fleetkit_cli.github import GitHub, GitHubError
 from fleetkit_cli.gitops import GitOps, Repo
 from fleetkit_cli.jobs import JobManager
 from fleetkit_cli.runs import Pipeline
@@ -24,7 +24,7 @@ from fleetkit_cli.settings import GitSettings, Settings
 from fleetkit_cli.tokens import Scope, Token, _digest
 
 REPO = "acme/estate"
-CHECKS = ("flake checks", "ticket-key")  # check-run names: a job's own name
+CHECKS = ("flake checks", "ticket-key")  # check names as the forge reports them
 
 
 def git(*a, cwd):
@@ -635,6 +635,8 @@ def test_github_checks_red_wins_and_pages(monkeypatch):
     def req(method, path, body=None):
         if "/status" in path:
             return {"statuses": [{"context": "legacy", "state": "success"}]}
+        if "/actions/runs" in path:
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "lint"}]}
         page = int(path.rsplit("page=", 1)[1])
         return {"check_runs": runs[(page - 1) * 100: page * 100]}
 
@@ -643,6 +645,62 @@ def test_github_checks_red_wins_and_pages(monkeypatch):
     assert out["flake checks"] == "failure"  # another app's later green does not hide it
     assert out["ticket-key"] == "success"  # a re-run in the same app does
     assert out["legacy"] == "success" and out["build 99"] == "success"
+
+
+def test_github_checks_two_workflows_sharing_a_job_name_stay_apart(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 1, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 1}, "conclusion": "success"},
+            {"id": 2, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 2}, "conclusion": "failure"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "lint"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out == {"ci / build": "success", "lint / build": "failure"}
+
+
+def test_github_checks_a_second_workflow_named_alike_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:  # evil.yml declares `name: ci` too
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "ci"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ci / flake checks"] == "failure" and out["flake checks"] == "failure"
+
+
+def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 1, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 1}, "conclusion": "success"}]
+    denied = [False]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            if denied[0]:
+                raise GitHubError("GET: 403")
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    assert gh.checks("acme/estate", "abc") == {"ci / build": "success", "build": "success"}
+    denied[0] = True
+    assert gh.checks("acme/estate", "abc") == {"build": "success"}
 
 
 def test_github_token_file_is_read_for_every_request(tmp_path):

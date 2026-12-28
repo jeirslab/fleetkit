@@ -1092,9 +1092,11 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
 
 - **Guard.** A merged PR (webhook) or `POST /v1/runs {repo, sha}` is refused,
   and alerted, unless GitHub says `sha` is the merge commit of a pull request
-  into the branch whose head has every `FLEETKIT_REQUIRED_CHECKS` green (check
-  run names: a job's own name, `flake checks`, not `ci / flake checks`; when
-  two apps report a name, the worst wins), descends from stable, and is newer
+  into the branch whose head has every `FLEETKIT_REQUIRED_CHECKS` green (a
+  GitHub Actions job as `<workflow> / <job>`, e.g. `ci / flake checks`, so two
+  workflows sharing a job name stay apart; the bare job name also matches while
+  only one workflow has it; a status context or another app's check by its own
+  name; when two apps report a name, the worst wins), descends from stable, and is newer
   than the last commit a run deployed. The payload is not trusted, GitHub is
   asked.
 - **The whole range.** A run covers `stable..sha`, and every first-parent

@@ -97,7 +97,9 @@ class GitHub:
                 "files": files if len(files) < 300 else None}
 
     def checks(self, repo: str, sha: str) -> dict[str, str]:
-        """Check-run name (a job's own name, not "workflow / job") or status
+        """Check-run name ("workflow / job" for a GitHub Actions job, so two
+        workflows may share a job name; a bare job name also resolves while only one
+        workflow has it; any other app's run keeps its own name) or status
         context -> its outcome on `sha`. Per app the newest run of a name
         counts; when apps disagree the worst wins, so a later green run
         elsewhere does not hide a red one."""
@@ -106,23 +108,49 @@ class GitHub:
         st = self._req("GET", f"/repos/{repo}/commits/{sha}/status?per_page=100") or {}
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
-        newest: dict[tuple[str, str], dict[str, Any]] = {}
+        # check suite -> workflow name: a check run does not carry its workflow.
+        # Needs actions:read; without it names stay bare, as before this lookup.
+        wf: dict[int, str] = {}
+        try:
+            wpage = 1
+            while True:
+                got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
+                wf.update({r["check_suite_id"]: r["name"] for r in got})
+                if len(got) < 100:
+                    break
+                wpage += 1
+        except GitHubError:
+            wf = {}
+        # Newest per (app, check suite, name): a re-run stays in its suite. Across
+        # suites the worst wins below, so a second workflow that takes the same
+        # `name:` (a PR author picks it) cannot hide a red run with a later green one.
+        newest: dict[tuple[str, Any, str], tuple[dict[str, Any], str | None, str | None]] = {}
         page = 1
         while True:
             got = (self._req("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}") or {})
             runs = got.get("check_runs") or []
             for c in runs:
-                k = ((c.get("app") or {}).get("slug", ""), c["name"])
-                if k not in newest or c["id"] > newest[k]["id"]:
-                    newest[k] = c
+                suite = (c.get("check_suite") or {}).get("id")
+                w = wf.get(suite)
+                k = ((c.get("app") or {}).get("slug", ""), suite, f"{w} / {c['name']}" if w else c["name"])
+                if k not in newest or c["id"] > newest[k][0]["id"]:
+                    newest[k] = (c, c["name"] if w else None, w)
             if len(runs) < 100:
                 break
             page += 1
+        # A workflow job is also reported by its bare name while only one workflow
+        # has that name (cutover for configs that still list bare names).
+        workflows: dict[str, set[str]] = {}
+        for _, bare, w in newest.values():
+            if bare:
+                workflows.setdefault(bare, set()).add(w or "")
+        count = {b: len(ws) for b, ws in workflows.items()}
         ok = ("success", "neutral", "skipped")
-        for (_, name), c in sorted(newest.items()):
+        for (_, _, name), (c, bare, _) in sorted(newest.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][2])):
             v = c.get("conclusion") or c.get("status") or "pending"
-            if out.get(name) in ok or name not in out:
-                out[name] = v
+            for n in (name, bare if bare and count[bare] == 1 else None):
+                if n and (out.get(n) in ok or n not in out):
+                    out[n] = v
         return out
 
     def fast_forward(self, repo: str, branch: str, sha: str) -> None:
