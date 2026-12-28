@@ -397,7 +397,7 @@ in
       # restart would end the job, nobody would confirm, and the host would go back.
       # shortcut: a new version of the server runs after its next restart, until
       # the deploy client can pick a trial up again after one.
-      restartIfChanged = !cfg.prove;
+      restartIfChanged = lib.mkDefault (!cfg.prove); # a host that sets its own value wins
       serviceConfig = {
         ExecStart = "${lib.getExe cfg.package} serve --listen ${cfg.listen} --workers ${toString cfg.workers}";
         EnvironmentFile = cfg.environmentFile;
