@@ -2,8 +2,10 @@
 # and its test suite runs as part of that build (pytestCheckHook).
 #
 # Runs on the organisation's ephemeral runner bs-runner (label `blockspace`: no root, nothing outlives
-# a job), never on a GitHub-hosted runner. This repository is public, so pull requests from forks
-# are not run on it: their job is skipped, which is no check at all; review a fork's change by hand.
+# a job), never on a GitHub-hosted runner. This repository is public: the `if` below skips fork pull
+# requests, but a fork's pull request runs its own copy of this file, so what keeps forks off the
+# runner is the repository's setting that every outside contributor's run needs approval. A skipped
+# job counts as passed (GitHub, the merge guard, fleetkit's OK_CHECK): a fork's change is checked by hand.
 name: pr-check
 on:
   pull_request:
