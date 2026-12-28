@@ -111,13 +111,15 @@ class GitHub:
         # check suite -> workflow name and file: a check run does not carry its workflow.
         # Needs actions:read; without it names stay bare, as before this lookup.
         wf: dict[int, str] = {}
-        wpath: dict[int, tuple[str, str]] = {}
+        wpath: dict[int, tuple[str, str, tuple[int, ...]]] = {}
         try:
             wpage = 1
             while True:
                 got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
                 wf.update({r["check_suite_id"]: r["name"] for r in got})
-                wpath.update({r["check_suite_id"]: (r["path"], r.get("event", "")) for r in got if r.get("path")})
+                wpath.update({r["check_suite_id"]: (r["path"], r.get("event", ""),
+                                                     tuple(sorted(pr["number"] for pr in r.get("pull_requests") or [])))
+                              for r in got if r.get("path")})
                 if len(got) < 100:
                     break
                 wpage += 1
@@ -125,8 +127,10 @@ class GitHub:
             wf, wpath = {}, {}
         # Newest per (app, workflow file and event, name): every event starts a new check
         # suite (a title edit re-runs ticket-key), so the newest run of one file counts.
-        # The event is in the key: a workflow_dispatch run skips pull_request-only jobs,
-        # and a skipped job must not replace the red one of the pull request.
+        # The event and the run's pull requests are in the key: a workflow_dispatch run
+        # skips pull_request-only jobs, and another pull request on the same commit (a
+        # fork's lists none) may judge it differently; neither replaces a red run. The
+        # price: a red or pending run of another event on the commit also holds it.
         # Across files the worst wins below, so a second workflow that takes the same
         # `name:` (a PR author picks it) cannot hide a red run with a later green one.
         # Without the file (no actions:read) the suite stands in: stricter, never looser.

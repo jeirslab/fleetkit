@@ -803,8 +803,8 @@ def test_github_checks_a_later_event_of_the_same_workflow_clears_red(monkeypatch
             return {"statuses": []}
         if "/actions/runs" in path:
             f = ".github/workflows/ticket-key.yml"
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request"},
-                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request"}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request", "pull_requests": [{"number": 7}]},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request", "pull_requests": [{"number": 7}]}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
@@ -832,6 +832,29 @@ def test_github_checks_a_dispatched_run_that_skips_cannot_hide_red(monkeypatch):
     monkeypatch.setattr(gh, "_req", req)
     out = gh.checks("acme/estate", "abc")
     assert out["ci / protected guests"] == "failure" and out["protected guests"] == "failure"
+
+
+def test_github_checks_another_pull_request_on_the_same_commit_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"},
+            {"id": 30, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 3},
+             "conclusion": "skipped"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            f, ev = ".github/workflows/ticket-key.yml", "pull_request"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": ev, "pull_requests": [{"number": 7}]},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": ev, "pull_requests": [{"number": 8}]},
+                                      {"check_suite_id": 3, "name": "ticket-key", "path": f, "event": ev, "pull_requests": []}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    assert gh.checks("acme/estate", "abc")["ticket-key"] == "failure"
 
 
 def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
