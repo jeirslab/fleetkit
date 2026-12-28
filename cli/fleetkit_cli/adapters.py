@@ -125,9 +125,13 @@ class JobDeployer:
     def __init__(self, manager: JobManager, wait: float = 5):
         self.manager, self.wait = manager, wait
 
-    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...]) -> dict[str, Any]:
+    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...],
+               allow: dict[str, list[str]] | None = None) -> dict[str, Any]:
         req = DeployRequest(estate=estate, rev=sha, preview=preview, nixos=bool(on), on=list(on),
-                            compare=preview and bool(on))
+                            compare=preview and bool(on),
+                            # shortcut: every estate of the run gets every name, so a <stack>/key name
+                            # stops the estates without that stack; use bare names until runs scope them per estate.
+                            **{f"allow_{op}": list(v) for op, v in (allow or {}).items()})
         while True:
             try:
                 j = self.manager.submit(req, by="pipeline")

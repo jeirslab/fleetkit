@@ -39,7 +39,10 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
 
 A stopped queue moves again with POST /v1/runs/{id}/resolve (a person decided;
 `accept` vouches for a range the guard refused, `stable` moves stable to the
-run's commit) or /review (ask for a verdict again).
+run's commit) or /review (ask for a verdict again). With `accept`, `allow`
+({replace, delete, update, create}: names, as POST /v1/deploys takes them)
+approves those destructive or protected changes for the one run it queues: its
+deploy gate and apply carry them, a rollback never does (INFRA-1103).
 
 The adapters are interfaces: Forge (GitHub), Tracker (Jira), Runner (exec, http),
 Deployer (the server's JobManager), Git (the server's mirror); adapters.py has
@@ -93,9 +96,11 @@ class Runner(Protocol):
 
 
 class Deployer(Protocol):
-    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...]) -> dict[str, Any]:
+    def deploy(self, estate: str, sha: str, preview: bool, on: tuple[str, ...],
+               allow: Optional[dict[str, list[str]]] = None) -> dict[str, Any]:
         """-> {"state": job state, "job": id, "result": ..., "error": ...}; waits for the end.
-        `on`: the Colmena nodes (empty: no NixOS stage)."""
+        `on`: the Colmena nodes (empty: no NixOS stage). `allow`: op -> names the
+        operator approved for this run (DeployRequest.allow_<op>)."""
         ...
 
 
@@ -343,7 +348,8 @@ class Pipeline:
                     dropped = f"fleetkit: queued {q['sha'][:12]} dropped: not ahead of {self.stable} {base[:12]}"
                 r = None
             else:
-                r = self._new(q["sha"], q["pr"], "previewing", base=base, retry_of=q.get("retry_of"))
+                r = self._new(q["sha"], q["pr"], "previewing", base=base, retry_of=q.get("retry_of"),
+                              **({"allow": q["allow"]} if q.get("allow") else {}))
                 self._update(r, f"range {base[:12]}..{q['sha'][:12]} ({q['source']})")
         if r is None:
             if dropped:
@@ -364,8 +370,9 @@ class Pipeline:
         """Preview every estate at `sha`: -> why a person is needed, else None.
         Sets r["skip_nodes"]: the protected nodes the apply leaves alone."""
         self._update(r, None, skip_nodes=[])
+        allow = r.get("allow") if what == "deploy" else None  # approved for this run's change, never a rollback
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on)
+            out = self.deployer.deploy(e, sha, preview=True, on=self.nixos_on, allow=allow)
             self._update(r, None, jobs={**r.get("jobs", {}), f"{what}-preview:{e}": out.get("job")})
             if out["state"] != "succeeded":
                 return f"{what} preview of {e} {out['state']}: {out.get('error')}"
@@ -378,7 +385,7 @@ class Pipeline:
                 self._update(r, f"{what} preview of {e}: NixOS toplevels change on {', '.join(moved) or 'no node'}"
                                 f"{'; not applied to ' + ', '.join(keep) if keep else ''}",
                              skip_nodes=sorted({*r.get('skip_nodes', []), *keep}))
-            hits = self.needs_operator(out.get("result") or {})
+            hits = self.needs_operator(out.get("result") or {}, allow)
             if hits:
                 return f"{what} of {e} needs a person: {'; '.join(hits)}"
         return None
@@ -387,8 +394,9 @@ class Pipeline:
         # From the first estate on, the estates no longer all run one commit.
         self._update(r, None, applied=None)
         on = tuple(n for n in self.nixos_on if n not in r.get("skip_nodes", []))
+        allow = r.get("allow") if what == "deploy" else None
         for e in self.estates:
-            out = self.deployer.deploy(e, sha, preview=False, on=on)
+            out = self.deployer.deploy(e, sha, preview=False, on=on, allow=allow)
             # What is where: each estate's outcome is in the run's log.
             with self.lock:
                 if what == "deploy":
@@ -424,10 +432,13 @@ class Pipeline:
                      tickets=tickets, deadline=self.clock() + self.timeout, state="reviewing")
         self._dispatch("review.requested", r)
 
-    def needs_operator(self, result: dict[str, Any]) -> list[str]:
+    def needs_operator(self, result: dict[str, Any], allow: Optional[dict[str, list[str]]] = None) -> list[str]:
         """What in a preview's result stops a run: a refusal, a delete or
         replace, a change to a protected resource (Pulumi plan), a protected
-        node whose toplevel changes or cannot be compared (NixOS)."""
+        node whose toplevel changes or cannot be compared (NixOS). A plan change
+        whose key (or stack/key) the operator approved for its op in `allow` does not."""
+        allow = allow or {}
+        ok = lambda op, st, key: key in allow.get(op, ()) or f"{st}/{key}" in allow.get(op, ())  # noqa: E731
         hits = [f"refused {x['op']} {st}/{x['key']}" for st, xs in (result.get("refused") or {}).items() for x in xs]
         if self.nixos_on and "nixos_changes" not in result:
             hits.append("the NixOS toplevels were not compared with the live ones")
@@ -438,9 +449,12 @@ class Pipeline:
         for st, changes in (result.get("plan") or {}).items():
             for c in changes:
                 name = f"{st}/{c['key']}"
-                if guard.family(c["op"]) in ("delete", "replace"):
-                    hits.append(f"{c['op']} {name}")
-                elif c["op"] != "same" and any(fnmatch.fnmatch(name, p) for p in self.protect):
+                fam = guard.family(c["op"]) or c["op"]
+                if fam in ("delete", "replace"):
+                    if not ok(fam, st, c["key"]):
+                        hits.append(f"{c['op']} {name}")
+                elif c["op"] != "same" and any(fnmatch.fnmatch(name, p) for p in self.protect) \
+                        and not ok(fam, st, c["key"]):
                     hits.append(f"{c['op']} {name} (protected)")
         return hits
 
@@ -607,7 +621,8 @@ class Pipeline:
         # A queued merge whose start failed (a fetch) is tried again here.
         self.resume()
 
-    def resolve(self, rid: str, note: str, by: str, accept: bool = False, stable: bool = False) -> dict[str, Any]:
+    def resolve(self, rid: str, note: str, by: str, accept: bool = False, stable: bool = False,
+                allow: Optional[dict[str, list[str]]] = None) -> dict[str, Any]:
         """A person decided about a stopped run; the queue moves on. `accept`:
         the person vouches for the run's range (commits the guard refused) and
         the run's commit is queued again. `stable`: stable moves to the run's
@@ -618,6 +633,11 @@ class Pipeline:
                 raise ValueError(f"run {rid} is {r['state']}; nothing to resolve")
             if stable and accept:
                 raise ValueError("accept runs the commit again; stable says it is verified: one or the other")
+            allow = {op: list(v) for op, v in (allow or {}).items() if v}
+            if allow and not accept:
+                raise ValueError("allow approves changes of the run accept queues: it needs accept")
+            if set(allow) - {"replace", "delete", "update", "create"}:
+                raise ValueError(f"allow takes replace, delete, update, create; not {sorted(allow)}")
             if accept and r["state"] == "reverting":
                 raise ValueError(f"run {rid} failed review and is being reverted; it is not run again")
             if stable and (r.get("verdict") or {}).get("verdict") == "fail":
@@ -630,11 +650,16 @@ class Pipeline:
         if accept:
             self._green(self.git.first_parents(r["base"], r["sha"]))
             with self.lock:
-                if not self.state.get("queued"):
+                if self.state.get("queued") and allow:
+                    # a newer merge is queued: its run carries this range, and the approval
+                    self.state["queued"]["allow"] = allow
+                elif not self.state.get("queued"):
                     self.state["queued"] = {"sha": r["sha"], "pr": r["pr"], "at": self.clock(),
                                             "source": f"accepted by {by}",
-                                            "retry_of": r.get("retry_of") or r["id"]}
+                                            "retry_of": r.get("retry_of") or r["id"],
+                                            **({"allow": allow} if allow else {})}
         self._set(r, "resolved", f"resolved by {by}{' (accepted)' if accept else ''}"
+                                 f"{f', approved for its run: {allow}' if allow else ''}"
                                  f"{f', {self.stable} moved' if stable else ''}: {note}")
         self.resume()
         return self.get(rid) or {}
