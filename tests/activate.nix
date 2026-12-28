@@ -89,7 +89,7 @@ builtins.mapAttrs
       with subtest("a failed check returns to the previous system"):
           before = profile()
           said = trial("broken")
-          assert said.startswith("fleetkit:rolled-back") and "port 80 is closed" in said, said
+          assert said.startswith("fleetkit:rolled-back") and "(exit 1): port 80 is closed" in said, said
           assert live() == old and profile() == before
 
       idle()

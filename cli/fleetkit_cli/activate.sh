@@ -59,7 +59,7 @@ check() { # -> what is wrong, nothing when all is well
   comm -13 "$S.failed" <(failed) | sed 's/^/unit failed: /'
   for c in "$new"/etc/fleetkit/checks/*; do
     [ -x "$c" ] || continue
-    out=$("$c" 2>&1) || printf 'check %s failed: %s\n' "${c##*/}" "$(printf '%s' "$out" | tail -n 3)"
+    out=$("$c" 2>&1) || printf 'check %s failed (exit %s): %s\n' "${c##*/}" $? "$(printf '%s' "$out" | tail -n 3)"
   done
 }
 

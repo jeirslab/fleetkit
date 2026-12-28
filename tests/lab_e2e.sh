@@ -112,7 +112,7 @@ up() {
   git -C "$E" add -A
   say "create the container and the VM"
   ssh-add -q "$KEY"
-  fk deploy trial --no-nixos >"$D/up.log" 2>&1 || { tail -n 25 "$D/up.log"; exit 1; }
+  fk deploy trial --no-nixos --allow-create box --allow-create machine >"$D/up.log" 2>&1 || { tail -n 25 "$D/up.log"; exit 1; }
   for _ in $(seq 60); do [[ $(page 21)$(page 22) == firstfirst ]] && break; sleep 2; done
   expect first
 }
