@@ -461,6 +461,16 @@ def test_a_pass_leaves_a_needs_measurement_ticket_open(env):
     assert "healthy now" in env.tracker.comments[0][1] and "needs-measurement" in env.tracker.comments[0][1]
 
 
+def test_a_pass_leaves_the_tickets_the_reviewer_keeps_open(env):
+    merge(env, 1, "two\n")
+    sha = merge(env, 2, "three\n", "INFRA-2")
+    env.p.trigger(REPO, sha, "test")
+    rid = only(env.p, "reviewing")["id"]
+    r = env.p.verdict(rid, "pass", "1239 needs a deploy by hand", "reviewer", keep_open=["INFRA-2", "INFRA-9"])
+    assert r["state"] == "passed" and env.tracker.states == {"INFRA-1": "Done"}
+    assert any(k == "INFRA-2" and "Left open" in t for k, t in env.tracker.comments)
+
+
 def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     sha = merge(env, 1, "two\n")
     env.p.trigger(REPO, sha, "test")
