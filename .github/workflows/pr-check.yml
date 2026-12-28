@@ -18,7 +18,7 @@ concurrency:
 jobs:
   cli:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, blockspace]
+    runs-on: [blockspace] # bs-runner registers without the default labels (self-hosted, Linux, X64)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
