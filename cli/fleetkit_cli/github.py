@@ -108,22 +108,26 @@ class GitHub:
         st = self._req("GET", f"/repos/{repo}/commits/{sha}/status?per_page=100") or {}
         for s in st.get("statuses") or []:
             out[s["context"]] = s["state"]
-        # check suite -> workflow name: a check run does not carry its workflow.
+        # check suite -> workflow name and file: a check run does not carry its workflow.
         # Needs actions:read; without it names stay bare, as before this lookup.
         wf: dict[int, str] = {}
+        wpath: dict[int, str] = {}
         try:
             wpage = 1
             while True:
                 got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
                 wf.update({r["check_suite_id"]: r["name"] for r in got})
+                wpath.update({r["check_suite_id"]: r["path"] for r in got if r.get("path")})
                 if len(got) < 100:
                     break
                 wpage += 1
         except GitHubError:
             wf = {}
-        # Newest per (app, check suite, name): a re-run stays in its suite. Across
-        # suites the worst wins below, so a second workflow that takes the same
+        # Newest per (app, workflow file, name): every event starts a new check suite
+        # (a title edit re-runs ticket-key), so the newest run of one file counts.
+        # Across files the worst wins below, so a second workflow that takes the same
         # `name:` (a PR author picks it) cannot hide a red run with a later green one.
+        # Without the file (no actions:read) the suite stands in: stricter, never looser.
         newest: dict[tuple[str, Any, str], tuple[dict[str, Any], str | None, str | None]] = {}
         page = 1
         while True:
@@ -132,7 +136,7 @@ class GitHub:
             for c in runs:
                 suite = (c.get("check_suite") or {}).get("id")
                 w = wf.get(suite)
-                k = ((c.get("app") or {}).get("slug", ""), suite, f"{w} / {c['name']}" if w else c["name"])
+                k = ((c.get("app") or {}).get("slug", ""), wpath.get(suite, suite), f"{w} / {c['name']}" if w else c["name"])
                 if k not in newest or c["id"] > newest[k][0]["id"]:
                     newest[k] = (c, c["name"] if w else None, w)
             if len(runs) < 100:

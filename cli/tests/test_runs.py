@@ -781,12 +781,35 @@ def test_github_checks_a_second_workflow_named_alike_cannot_hide_red(monkeypatch
         if "/status" in path:
             return {"statuses": []}
         if "/actions/runs" in path:  # evil.yml declares `name: ci` too
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "ci"}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci", "path": ".github/workflows/ci.yml"},
+                                      {"check_suite_id": 2, "name": "ci", "path": ".github/workflows/evil.yml"}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
     out = gh.checks("acme/estate", "abc")
     assert out["ci / flake checks"] == "failure" and out["flake checks"] == "failure"
+
+
+def test_github_checks_a_later_event_of_the_same_workflow_clears_red(monkeypatch):
+    # A PR opened without its key fails ticket-key; the title edit starts a new suite, green.
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "ticket-key", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            f = ".github/workflows/ticket-key.yml"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ticket-key / ticket-key"] == "success" and out["ticket-key"] == "success"
 
 
 def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
