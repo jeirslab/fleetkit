@@ -505,6 +505,9 @@ let
         file = tfText x.n;
         content = tfText x.v.content;
         overwrite_on_create = x.v.overwrite or true;
+        # Pulumi only forgets a dropped file; fleetkit deletes it before the up
+        # in a GitHub-signed commit (infra.signed_deletes, INFRA-1476).
+        lifecycle.retain_on_delete = true;
       }
       // lib.optionalAttrs ((x.v.branch or null) != null) { branch = tfText x.v.branch; }
       // lib.optionalAttrs ((x.v.message or null) != null) { commit_message = tfText x.v.message; };

@@ -313,6 +313,8 @@
                   pkgs.colmena
                   pkgs.sops
                   pkgs.git
+                  # signs the App JWT of an estate's signed file deletes (infra.signed_deletes)
+                  pkgs.openssl
                   # builds the venv of the repo's custom tools (docs/tools.md)
                   pkgs.uv
                 ])

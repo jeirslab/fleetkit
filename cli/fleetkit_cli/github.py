@@ -5,8 +5,12 @@ issue comments on the repo. stdlib only.
 """
 from __future__ import annotations
 
+import base64
 import json
+import subprocess
+import tempfile
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -126,3 +130,48 @@ class GitHub:
 
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]:
         return self._req("POST", f"/repos/{repo}/pulls", {"head": head, "base": base, "title": title, "body": body})
+
+    # ── signed file deletes (infra.py: an estate's dropped repository files) ──
+    def delete_files(self, repo: str, branch: str | None, paths: list[str], message: str) -> str | None:
+        """Delete `paths` from `branch` (None: the default branch) in ONE commit
+        through createCommitOnBranch, which GitHub signs for an App token (the
+        REST contents DELETE does not: INFRA-1476). Paths already gone are
+        left out; -> the commit's oid, or None when nothing was left."""
+        branch = branch or self._req("GET", f"/repos/{repo}")["default_branch"]
+        there = []
+        for f in paths:
+            try:
+                self._req("GET", f"/repos/{repo}/contents/{f}?ref={branch}")
+                there.append(f)
+            except GitHubError as e:
+                if ": 404 " not in str(e):
+                    raise
+        if not there:
+            return None
+        head = self._req("GET", f"/repos/{repo}/git/ref/heads/{branch}")["object"]["sha"]
+        got = self._req("POST", "/graphql", {
+            "query": "mutation($i: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $i) { commit { oid } } }",
+            "variables": {"i": {"branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+                                "message": {"headline": message}, "expectedHeadOid": head,
+                                "fileChanges": {"deletions": [{"path": f} for f in there]}}}}) or {}
+        if got.get("errors"):
+            raise GitHubError(f"createCommitOnBranch {repo}@{branch}: {str(got['errors'])[:300]}")
+        return got["data"]["createCommitOnBranch"]["commit"]["oid"]
+
+
+def app_token(app_id: str, installation_id: str, pem: str, api: str = "https://api.github.com") -> str:
+    """An installation token of a GitHub App: a JWT signed with openssl (the key
+    on stdin, never on disk or argv), exchanged at the installation."""
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    now = int(time.time())
+    signing = (b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode()) + "."
+               + b64(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id).strip()}).encode()))
+    with tempfile.NamedTemporaryFile() as data:
+        data.write(signing.encode())
+        data.flush()
+        p = subprocess.run(["openssl", "dgst", "-sha256", "-sign", "/dev/stdin", "-binary", data.name],
+                           input=pem.encode(), capture_output=True)
+    if p.returncode != 0:
+        raise GitHubError(f"cannot sign the App JWT: {p.stderr.decode(errors='replace')[-300:]}")
+    jwt = f"{signing}.{b64(p.stdout)}"
+    return GitHub(jwt, api)._req("POST", f"/app/installations/{str(installation_id).strip()}/access_tokens")["token"]
