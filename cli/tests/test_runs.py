@@ -66,11 +66,13 @@ class Forge:
     merged_pulls = None
 
     heads = None
+    bases = None
 
     def pull(self, repo, number):
         done = number in (self.merged_pulls or [])
         return {"number": number, "state": "closed" if done else "open", "merged": done,
-                "head": {"sha": (self.heads or {}).get(number, f"head{number}")}}
+                "head": {"sha": (self.heads or {}).get(number, f"head{number}")},
+                "base": {"ref": (self.bases or {}).get(number, "unstable")}}
 
     def merge_pull(self, repo, number, sha):
         self.merged_pulls = [*(self.merged_pulls or []), number]
@@ -516,6 +518,18 @@ def test_the_server_merges_its_revert_once_its_checks_are_green(env):
     env.forge.merge(rev, n)
     env.p.trigger(REPO, rev, "test")
     assert env.p.get(r["id"])["state"] == "failed"
+
+
+def test_a_revert_retargeted_to_another_branch_is_not_merged(env):
+    """INFRA-1530: someone moves the server's revert PR to stable; the server leaves it to a person."""
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "fail", "bad", "reviewer")
+    n = r["revert_pr"]
+    env.forge.heads = {n: env.p.pending[str(n)][-1]}
+    env.forge.checked[env.forge.heads[n]] = {c: "success" for c in CHECKS}
+    env.forge.bases = {n: "stable"}
+    env.p.tick()
+    assert not env.forge.merged_pulls and env.p.get(r["id"])["state"] == "reverting"
 
 
 def test_a_revert_whose_required_check_fails_stops_the_queue(env):
