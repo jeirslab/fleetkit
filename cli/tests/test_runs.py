@@ -449,6 +449,16 @@ def test_pass_fast_forwards_stable_and_closes_tickets(env):
         env.p.verdict(r["id"], "fail", "x", "reviewer")
 
 
+def test_a_pass_leaves_a_needs_measurement_ticket_open(env):
+    sha = merge(env, 1, "two\n")
+    env.tracker.labels["INFRA-1"] = ["needs-measurement"]
+    env.p.trigger(REPO, sha, "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "pass", "healthy now", "reviewer")
+    assert r["state"] == "passed" and env.forge.moved == [("stable", sha)]
+    assert env.tracker.states == {}
+    assert "healthy now" in env.tracker.comments[0][1] and "needs-measurement" in env.tracker.comments[0][1]
+
+
 def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     sha = merge(env, 1, "two\n")
     env.p.trigger(REPO, sha, "test")

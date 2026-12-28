@@ -1138,7 +1138,9 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
   goes to the runner adapter with the range and the ticket keys that prefix its
   commit subjects (`KEY-1: ...`).
 - **Verdict.** `POST /v1/runs/{id}/verdict {verdict, evidence}`. `pass`
-  fast-forwards stable, comments the evidence on each ticket and sets it done.
+  fast-forwards stable, comments the evidence on each ticket and sets it done;
+  a ticket labelled `needs-measurement` (its effect shows only over time, or
+  after a step by hand) gets the comment and keeps its state.
   `fail` redeploys the stable commit, pushes `fleetkit/revert-<run>` (one
   commit on the branch head restoring the range, titled with the run's ticket
   keys) and opens its PR, reopens each ticket with the findings and a link, and
