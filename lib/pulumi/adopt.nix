@@ -1,7 +1,7 @@
 # Adoption ids: for each Terraform resource type the kit renders, the id the
 # pinned provider imports an existing resource by. Evaluation only.
 #
-#   import ./adopt.nix { lib; } -> { proxmox; github; }
+#   import ./adopt.nix { lib; } -> { proxmox; github; tailscale; }
 #     proxmox      the map for lib.internal.guests renders
 #     github tf    the map for one lib.internal.github render (`tf`)
 #
@@ -28,6 +28,19 @@ let
     # <node>/<datastore>:<content type>/<file name> (an uploaded image)
     proxmox_virtual_environment_file =
       _: a: "${a.node_name}/${a.datastore_id}:${a.content_type}/${a.source_file.file_name}";
+  };
+
+  # ── tailscale/tailscale 0.30.0 ─────────────────────────────────────────
+  # docs/resources/<name>.md at tag v0.30.0, "Import".
+  tailscale = {
+    # "ID doesn't matter."
+    tailscale_acl = _: _: "acl";
+    # "using the domain name"
+    tailscale_dns_split_nameservers = _: a: a.domain;
+    # The node id, which the control server assigns.
+    tailscale_device_tags = name: _: {
+      unresolved = "adopt = the node id of the machine ${lib.removePrefix "tags-" name} (GET /tailnet/-/devices, field nodeId)";
+    };
   };
 
   # ── integrations/github 6.13.0 ─────────────────────────────────────────
@@ -183,5 +196,5 @@ let
     };
 in
 {
-  inherit proxmox github;
+  inherit proxmox github tailscale;
 }

@@ -1,4 +1,57 @@
-# Tailnet client versions
+# Tailnets
+
+- [The managed tailnet](#the-managed-tailnet): a Tailscale tailnet's policy file, machine tags and
+  split DNS, declared in the model and applied by the stack `<estate>-tailnet`.
+- [Tailnet client versions](#tailnet-client-versions): `fleetkit tailnet versions`.
+
+## The managed tailnet
+
+A tailnet of `kind = "tailscale"` that sets `oauthClient` is managed. `lib.pulumi.fromModel { estate;
+tailnet = true; }` then adds the stack `<estate>-tailnet` (provider `tailscale/tailscale` 0.30.0); it
+adds nothing for an estate without one. An estate has at most one. Headscale tailnets are not
+managed: the provider speaks to Tailscale's API only.
+
+```nix
+fleet.estates.lab.tailnets.main = {
+  kind = "tailscale";
+  suffix = "example.ts.net";
+  apiKeyRef = "sops:lab/net#tailscale/api_key";
+  oauthClient = {                       # scopes: policy_file dns devices:core
+    idRef = "sops:lab/net#tailscale/client_id";
+    secretRef = "sops:lab/net#tailscale/client_secret";
+  };
+  policy = {
+    tagOwners."tag:server" = [ "autogroup:admin" ];
+    acls = [ { action = "accept"; src = [ "*" ]; dst = [ "*:*" ]; } ];
+  };
+  machineTags.web-1 = [ "tag:server" ];
+  dns.splitNameservers."lab.example.org" = [ "192.0.2.53" ];
+};
+```
+
+| Option | Resource | |
+|---|---|---|
+| `policy` | `tailscale_acl` | sections `tagOwners`, `groups`, `acls`, `grants`, `ssh`, `nodeAttrs`, `tests`; `extra` for any other top-level key. The **whole** file: a rule not in the model is gone after an apply. Tailscale validates it, and runs `tests`, at preview |
+| `machineTags.<machine>` | `tailscale_device_tags` | **all** of the machine's tags; the device id is looked up by name at deploy |
+| `dns.splitNameservers.<domain>` | `tailscale_dns_split_nameservers` | only the listed domains are managed |
+
+Things to know:
+
+- **Adopt before the first deploy.** `fleetkit adopt` imports the policy and the split DNS domains by
+  ids the model gives; a machine's tags need its node id (`--id`). The provider refuses to create a policy over
+  one that is not Tailscale's default.
+- An update of the policy is not conditional: the provider sends no `If-Match`, so an edit made in the
+  console after the last refresh is overwritten. The stack is the only writer.
+- The provider compares the policy as text with its whitespace normalised, so comments and the order of
+  keys count. A policy written by hand therefore shows as an update when it is adopted, even when its content
+  equals the model's: check that it does, then adopt it with `--accept-update policy`. That writes the
+  rendered text (without the comments), and from then on only a real change shows.
+- Dropping `policy` leaves the file in the tailnet. Dropping a machine from `machineTags` removes its
+  tags, and dropping a domain removes its split DNS.
+- Tagging a machine that a person owns makes the tag its owner. The OAuth client can only give tags it
+  has, or tags those own.
+
+## Tailnet client versions
 
 `fleetkit tailnet versions` lists the Tailscale client version of every node of the tailnets named in
 the repository's `fleetkit.toml`, by asking the control servers (no login to the nodes).
