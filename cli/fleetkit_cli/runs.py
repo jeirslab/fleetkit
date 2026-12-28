@@ -252,7 +252,7 @@ class Pipeline:
             if undone is not None:
                 self._remember(self.reverted, [*undone, sha])
             for r in self.runs.values():
-                if r["state"] == "reverting" and r.get("revert_pr") == pr:
+                if r["state"] in ("reverting", "needs-operator") and r.get("revert_pr") == pr:
                     self._set(r, "failed", f"the revert (#{pr}) is merged")
             # Checked again under the lock: two deliveries of one merge race.
             dup = self._duplicate(sha)
@@ -624,6 +624,9 @@ class Pipeline:
             if pr.get("merged") or pr.get("state") != "open":
                 return  # merged: its push moves the queue; closed: the late alert, then a person
             head = (pr.get("head") or {}).get("sha", "")
+            made = (self.pending.get(str(n)) or [None])[-1]
+            if not self.required or head != made:
+                return  # only the revert the server pushed, and only behind checks; else a person merges it
             checks = self.forge.checks(r["repo"], head)
             failed = [f"{c}: {checks[c]}" for c in self.required
                       if checks.get(c) in ("failure", "cancelled", "timed_out", "action_required", "error",
@@ -651,7 +654,7 @@ class Pipeline:
                 raise ValueError(f"run {rid} is {r['state']}; nothing to resolve")
             if stable and accept:
                 raise ValueError("accept runs the commit again; stable says it is verified: one or the other")
-            if accept and r["state"] == "reverting":
+            if accept and (r["state"] == "reverting" or (r.get("verdict") or {}).get("verdict") == "fail"):
                 raise ValueError(f"run {rid} failed review and is being reverted; it is not run again")
             if stable and (r.get("verdict") or {}).get("verdict") == "fail":
                 raise ValueError(f"run {rid} failed review; stable does not move to it")
