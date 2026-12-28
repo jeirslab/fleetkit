@@ -664,6 +664,25 @@ def test_github_checks_two_workflows_sharing_a_job_name_stay_apart(monkeypatch):
     assert out == {"ci / build": "success", "lint / build": "failure"}
 
 
+def test_github_checks_a_second_workflow_named_alike_cannot_hide_red(monkeypatch):
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "flake checks", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "success"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:  # evil.yml declares `name: ci` too
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci"}, {"check_suite_id": 2, "name": "ci"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ci / flake checks"] == "failure" and out["flake checks"] == "failure"
+
+
 def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
     gh = GitHub("t")
     runs = [{"id": 1, "name": "build", "app": {"slug": "github-actions"}, "check_suite": {"id": 1}, "conclusion": "success"}]

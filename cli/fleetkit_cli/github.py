@@ -116,27 +116,32 @@ class GitHub:
                 wpage += 1
         except GitHubError:
             wf = {}
-        newest: dict[tuple[str, str], tuple[dict[str, Any], str | None]] = {}
+        # Newest per (app, check suite, name): a re-run stays in its suite. Across
+        # suites the worst wins below, so a second workflow that takes the same
+        # `name:` (a PR author picks it) cannot hide a red run with a later green one.
+        newest: dict[tuple[str, Any, str], tuple[dict[str, Any], str | None, str | None]] = {}
         page = 1
         while True:
             got = (self._req("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}") or {})
             runs = got.get("check_runs") or []
             for c in runs:
-                w = wf.get((c.get("check_suite") or {}).get("id"))
-                k = ((c.get("app") or {}).get("slug", ""), f"{w} / {c['name']}" if w else c["name"])
+                suite = (c.get("check_suite") or {}).get("id")
+                w = wf.get(suite)
+                k = ((c.get("app") or {}).get("slug", ""), suite, f"{w} / {c['name']}" if w else c["name"])
                 if k not in newest or c["id"] > newest[k][0]["id"]:
-                    newest[k] = (c, c["name"] if w else None)
+                    newest[k] = (c, c["name"] if w else None, w)
             if len(runs) < 100:
                 break
             page += 1
         # A workflow job is also reported by its bare name while only one workflow
         # has that name (cutover for configs that still list bare names).
-        count: dict[str, int] = {}
-        for _, bare in newest.values():
+        workflows: dict[str, set[str]] = {}
+        for _, bare, w in newest.values():
             if bare:
-                count[bare] = count.get(bare, 0) + 1
+                workflows.setdefault(bare, set()).add(w or "")
+        count = {b: len(ws) for b, ws in workflows.items()}
         ok = ("success", "neutral", "skipped")
-        for (_, name), (c, bare) in sorted(newest.items()):
+        for (_, _, name), (c, bare, _) in sorted(newest.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), kv[0][2])):
             v = c.get("conclusion") or c.get("status") or "pending"
             for n in (name, bare if bare and count[bare] == 1 else None):
                 if n and (out.get(n) in ok or n not in out):
