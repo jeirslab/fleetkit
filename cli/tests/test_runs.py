@@ -111,10 +111,11 @@ class Runner:
 
 class Deployer:
     def __init__(self):
-        self.calls, self.plans, self.nixos = [], {}, {}
+        self.calls, self.plans, self.nixos, self.allows = [], {}, {}, []
 
-    def deploy(self, estate, sha, preview, on):
+    def deploy(self, estate, sha, preview, on, allow=None):
         self.calls.append((estate, sha, preview, on))
+        self.allows.append(allow)
         result = {"plan": self.plans.get(sha, {}) if preview else {}, "refused": {}}
         if preview and on:  # the compare a JobDeployer asks for (nixos.changes); unchanged by default
             same = {n: {"built": "/nix/store/a-system", "live": "/nix/store/a-system", "tags": []} for n in on}
@@ -291,6 +292,34 @@ def test_delete_or_replace_stops_before_anything_is_applied(env):
     env.p.trigger(REPO, sha, "test")
     assert "replace nj-guests/app-1" in only(env.p, "needs-operator")["log"][-1]["msg"]
     assert applied(env) == [] and env.alerts
+
+
+def test_an_operator_approves_a_replace_for_one_run(env):
+    """INFRA-1103: resolve accept + allow queues the run again with the approval;
+    its gate passes and its deploys carry it; a later run does not."""
+    sha = merge(env, 1, "two\n")
+    env.deployer.plans[sha] = {"nj-guests": [{"op": "replace", "key": "app-1", "type": "proxmoxve:VM"}]}
+    env.p.trigger(REPO, sha, "test")
+    stopped = only(env.p, "needs-operator")["id"]
+    with pytest.raises(ValueError, match="needs accept"):
+        env.p.resolve(stopped, "x", "operator", allow={"replace": ["app-1"]})
+    env.p.state["queued"] = {"sha": "newer", "pr": 9, "at": 0, "source": "t"}
+    with pytest.raises(ValueError, match="newer merge is queued"):
+        env.p.resolve(stopped, "x", "operator", accept=True, allow={"replace": ["app-1"]})
+    del env.p.state["queued"]
+    with pytest.raises(ValueError, match="allow takes"):
+        env.p.resolve(stopped, "x", "operator", accept=True, allow={"destroy": ["app-1"]})
+    env.deployer.allows.clear()
+    env.p.resolve(stopped, "replace approved", "operator", accept=True, allow={"replace": ["app-1"]})
+    r = only(env.p, "reviewing")
+    assert r["allow"] == {"replace": ["app-1"]}
+    assert env.deployer.allows and all(a == {"replace": ["app-1"]} for a in env.deployer.allows)
+    # A replace of another guest is still not approved.
+    assert env.p.needs_operator({"plan": {"nj-guests": [{"op": "replace", "key": "app-2"}]}}, r["allow"])
+    # The rollback of a failed review never carries the approval.
+    env.deployer.allows.clear()
+    env.p.verdict(r["id"], "fail", "bad", "reviewer")
+    assert env.deployer.allows and all(a is None for a in env.deployer.allows)
 
 
 def test_change_to_a_protected_guest_stops(env):

@@ -23,7 +23,7 @@ unscoped token only:
   GET  /v1/runs/{id}/diff          its range: commits, the diff (the whole repository's), the tickets (review)
   POST /v1/runs/{id}/review        ask for a verdict (again; a timed-out run too) (review)
   POST /v1/runs/{id}/verdict       {verdict: pass|fail, evidence} (review)
-  POST /v1/runs/{id}/resolve       {note, accept, stable}: a person decided; a stopped queue moves on
+  POST /v1/runs/{id}/resolve       {note, accept, stable, allow}: a person decided; a stopped queue moves on
 
 Every other /v1 route needs `Authorization: Bearer <token>`. A deploy of an
 estate that is already deploying is 409, with the running job's id.
@@ -77,6 +77,11 @@ class Resolution(BaseModel):
                                                     "refused) and queue its commit again.")
     stable: bool = Field(default=False, description="Fast-forward stable to the run's commit (the person "
                                                     "verified it).")
+    allow: dict[Literal["replace", "delete", "update", "create"], list[str]] = Field(
+        default_factory=dict, description="With accept: the changes approved for the run it queues, by op "
+                                          "(names as POST /v1/deploys allow_<op> takes them); not a rollback. "
+                                          "Every estate of the run gets every name: a bare name approves "
+                                          "that key in each of them. Refused while a newer merge is queued.")
 
 
 class Refusal(BaseModel):
@@ -300,7 +305,7 @@ def create_app(manager: JobManager, settings: Optional[Settings], token: Optiona
         def run_resolve(rid: str, r: Resolution, p: Principal = Depends(unscoped)) -> dict[str, Any]:
             run_of(rid)
             try:
-                return step(runs.resolve, rid, r.note, p.name, r.accept, r.stable)
+                return step(runs.resolve, rid, r.note, p.name, r.accept, r.stable, dict(r.allow))
             except HTTPException:
                 raise
             except Exception as e:  # noqa: BLE001 - stable could not be moved: the run is unchanged
