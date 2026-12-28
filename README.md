@@ -48,7 +48,8 @@ outputs = { fleetkit, xgcs, ... }: {
   pinned `ansible/ansible` provider; see `docs/addons.md`. The `google` add-on enables Google Cloud APIs on an estate's
   projects (`hashicorp/google`, its own stack `<estate>-google`).
 - `docs/` the model's decisions: `guest-model.md`, `guest-provider-map.md`,
-  `deploy.md`, `tenants.md`, `addons.md`, `schema-todo.md` (the inventory of
+  `deploy.md`, `tenants.md`, `addons.md`, `staging.md` (new systems tried in
+  a staged guest first; off by default), `schema-todo.md` (the inventory of
   untyped blocks).
 - `docs/secrets.md` host keys, operators and readers in the model, the
   rendered and checked `.sops.yaml`, and the re-key recipe. The kit never

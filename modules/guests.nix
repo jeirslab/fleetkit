@@ -71,22 +71,6 @@ let
   # GiB as an integer, or a provider size string such as "512G" / "4T".
   diskSize = types.either types.ints.positive (types.strMatching "[1-9][0-9]*[MGT]");
 
-  # Read-only derived views only (never set by config): a JSON value.
-  jsonValue =
-    types.nullOr (
-      types.oneOf [
-        types.bool
-        types.int
-        types.float
-        types.str
-        (types.listOf jsonValue)
-        (types.attrsOf jsonValue)
-      ]
-    )
-    // {
-      description = "JSON value (derived, read-only)";
-    };
-
   nullable =
     type: description:
     mkOption {
@@ -1863,7 +1847,7 @@ in
 
     report = {
       providerView = mkOption {
-        type = types.attrsOf (types.attrsOf jsonValue);
+        type = types.attrsOf (types.attrsOf h.jsonValue);
         readOnly = true;
         default = lib.mapAttrs (estate: gs: lib.mapAttrs (viewOf estate) gs) cfg.guests;
         description = ''

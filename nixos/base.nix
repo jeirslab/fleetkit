@@ -27,6 +27,7 @@
   rootKeys,
   internalDomain,
   declareDeployment,
+  staging ? null,
 }:
 { lib, modulesPath, ... }:
 let
@@ -52,6 +53,7 @@ in
   // lib.optionalAttrs (!isLxc) { proxmoxLXC = loose; };
 
   config = lib.mkMerge [
+    (lib.mkIf (staging != null) { fleetkit.deploy.staging = staging; })
     {
       networking.hostName = lib.mkDefault name;
       nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";

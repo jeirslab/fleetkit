@@ -750,6 +750,9 @@ undone; and one node that goes back does not take the others with it.
 Tested by `cli/tests/test_prove.py`, `tests/activate.nix` (a NixOS VM: each way
 to fail) and `tests/lab_e2e.sh` (a container and a VM on a real Proxmox).
 
+To try a system in a guest that is not production first, see
+[staging.md](staging.md).
+
 ## Adopting what already exists (`fleetkit adopt`)
 
 A resource that exists but is not in a stack's state (a container made by
