@@ -160,6 +160,13 @@ class GitHub:
     def open_pr(self, repo: str, head: str, base: str, title: str, body: str) -> dict[str, Any]:
         return self._req("POST", f"/repos/{repo}/pulls", {"head": head, "base": base, "title": title, "body": body})
 
+    def pull(self, repo: str, number: int) -> dict[str, Any]:
+        return self._req("GET", f"/repos/{repo}/pulls/{number}") or {}
+
+    def merge_pull(self, repo: str, number: int, sha: str) -> None:
+        """A merge commit, and only of `sha` (GitHub refuses, 409, when the head moved)."""
+        self._req("PUT", f"/repos/{repo}/pulls/{number}/merge", {"merge_method": "merge", "sha": sha})
+
     # ── signed file deletes (infra.py: an estate's dropped repository files) ──
     def delete_files(self, repo: str, branch: str | None, paths: list[str], message: str) -> str | None:
         """Delete `paths` from `branch` (None: the default branch) in ONE commit

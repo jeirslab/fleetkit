@@ -63,6 +63,18 @@ class Forge:
         n = 900 + len(self.opened)
         return {"number": n, "html_url": f"https://example.com/{repo}/pull/{n}"}
 
+    merged_pulls = None
+
+    heads = None
+
+    def pull(self, repo, number):
+        done = number in (self.merged_pulls or [])
+        return {"number": number, "state": "closed" if done else "open", "merged": done,
+                "head": {"sha": (self.heads or {}).get(number, f"head{number}")}}
+
+    def merge_pull(self, repo, number, sha):
+        self.merged_pulls = [*(self.merged_pulls or []), number]
+
 
 class Tracker:
     pattern = r"[A-Z]+-[0-9]+"
@@ -430,6 +442,50 @@ def test_fail_redeploys_stable_opens_a_revert_and_hands_back(env):
     assert env.p.get(rid)["state"] == "failed"
     # The next run reviews INFRA-2, not the ticket whose work was reverted.
     assert only(env.p, "reviewing")["tickets"] == ["INFRA-2"]
+
+
+def test_the_server_merges_its_revert_once_its_checks_are_green(env):
+    """INFRA-1101: pending waits, green merges (once), the push then moves the queue."""
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "fail", "bad", "reviewer")
+    n = r["revert_pr"]
+    made = env.p.pending[str(n)][-1]
+    env.forge.heads = {n: "pushed-by-someone"}
+    env.forge.checked["pushed-by-someone"] = {c: "success" for c in CHECKS}
+    env.p.tick()
+    assert not env.forge.merged_pulls  # not the revert the server pushed
+    env.forge.heads = {n: made}
+    env.forge.checked[made] = {c: "in_progress" for c in CHECKS}
+    env.p.tick()
+    assert not env.forge.merged_pulls and env.p.get(r["id"])["state"] == "reverting"
+    env.forge.checked[made] = {c: "success" for c in CHECKS}
+    env.p.tick()
+    env.p.tick()
+    assert env.forge.merged_pulls == [n]
+    rev = commit(env.origin, "one\n", "Merge the revert")
+    env.forge.merge(rev, n)
+    env.p.trigger(REPO, rev, "test")
+    assert env.p.get(r["id"])["state"] == "failed"
+
+
+def test_a_revert_whose_required_check_fails_stops_the_queue(env):
+    env.p.trigger(REPO, merge(env, 1, "two\n"), "test")
+    r = env.p.verdict(only(env.p, "reviewing")["id"], "fail", "bad", "reviewer")
+    n = r["revert_pr"]
+    env.forge.heads = {n: env.p.pending[str(n)][-1]}
+    env.forge.checked[env.forge.heads[n]] = {**{c: "success" for c in CHECKS}, CHECKS[0]: "failure"}
+    env.alerts.clear()
+    env.p.tick()
+    got = env.p.get(r["id"])
+    assert got["state"] == "needs-operator" and "failed" in got["log"][-1]["msg"]
+    assert env.alerts and not env.forge.merged_pulls
+    with pytest.raises(ValueError, match="failed review"):
+        env.p.resolve(r["id"], "run it again", "operator", accept=True)
+    # A person fixes CI and merges the revert: the run ends and the queue moves.
+    rev = commit(env.origin, "one\n", "Merge the revert")
+    env.forge.merge(rev, n)
+    env.p.trigger(REPO, rev, "test")
+    assert env.p.get(r["id"])["state"] == "failed"
 
 
 def test_a_merged_revert_alone_returns_stable_to_its_own_tree_without_closing_the_ticket(env):
