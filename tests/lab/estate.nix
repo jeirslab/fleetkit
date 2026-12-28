@@ -1,6 +1,7 @@
 # The estate tests/lab_e2e.sh deploys onto a scratch Proxmox: one container and
 # one VM. `lab` is what the script knows of the node. No name of a real estate belongs here.
 { lab }:
+{ lib, ... }:
 let
   guest = vmid: kind: address: disk: {
     inherit vmid kind;
@@ -22,10 +23,78 @@ let
       )
     ];
   };
+  site = {
+    storage = {
+      local = {
+        type = "dir";
+        path = "/var/lib/vz";
+        content = [
+          "vztmpl"
+          "import"
+        ];
+      };
+      ${lab.datastore} = {
+        type = "lvmthin";
+        vgname = "pve"; # described only: a storage of the node is not created from here
+        thinpool = "data";
+        content = [
+          "rootdir"
+          "images"
+        ];
+      };
+    };
+  };
+  proxmox = site: bridge: {
+    api = "https://${lab.host}:8006/";
+    tokenRef = "sops:trial/tf#token";
+    insecureTls = true;
+    ssh = {
+      agent = true;
+      username = "root";
+    };
+    ids.vmid.scope = "cluster";
+    defaults = {
+      console = "console";
+      nic = {
+        name = "eth0";
+        bridge = "${site}/${bridge}";
+      };
+      operatingSystem = {
+        type = "nixos";
+        templateFileId = "local:vztmpl/fleetkit-lab.tar.xz";
+      };
+      startOnBoot = false;
+      started = true;
+    };
+  };
+  trial = site: {
+    cidr = "${lab.stageNet}.0/24";
+    gateway = "${site}/trial/node";
+    routers.node.address = "${lab.stageNet}.1";
+  };
 in
 {
   fleet = {
-    sites.lab = {
+    # Staged guests: a network of their own, which must not reach the guests'.
+    # `annex` is the same server under its other address, declared as a second
+    # one: what a replica goes through is then two connections, not two machines.
+    sites.annex = site // {
+      region = "annex";
+      networks.trial = trial "annex";
+      networks.lan.cidr = "${lab.net}.0/24";
+      bridges.${lab.stageBridge}.network = "annex/trial";
+      nodes.${lab.node} = {
+        osType = "debian-pve";
+        address = "${lab.net}.1";
+      };
+      images.ct = {
+        datastore = "annex/local";
+        contentType = "vztmpl";
+        fileName = "fleetkit-lab.tar.xz";
+      };
+      providers.proxmox = proxmox "annex" lab.stageBridge;
+    };
+    sites.lab = site // {
       region = "lab";
       networks.lan = {
         cidr = "${lab.net}.0/24";
@@ -35,30 +104,13 @@ in
           provides = [ "gateway" ];
         };
       };
+      networks.trial = trial "lab";
       networks.outside.cidr = "${lab.host}/32";
       bridges.${lab.bridge}.network = "lab/lan";
+      bridges.${lab.stageBridge}.network = "lab/trial";
       nodes.${lab.node} = {
         osType = "debian-pve";
         address = lab.host;
-      };
-      storage = {
-        local = {
-          type = "dir";
-          path = "/var/lib/vz";
-          content = [
-            "vztmpl"
-            "import"
-          ];
-        };
-        ${lab.datastore} = {
-          type = "lvmthin";
-          vgname = "pve"; # described only: a storage of the node is not created from here
-          thinpool = "data";
-          content = [
-            "rootdir"
-            "images"
-          ];
-        };
       };
       images = {
         ct = {
@@ -78,29 +130,7 @@ in
           build.method = "nix";
         };
       };
-      providers.proxmox = {
-        api = "https://${lab.host}:8006/";
-        tokenRef = "sops:trial/tf#token";
-        insecureTls = true;
-        ssh = {
-          agent = true;
-          username = "root";
-        };
-        ids.vmid.scope = "cluster";
-        defaults = {
-          console = "console";
-          nic = {
-            name = "eth0";
-            bridge = "lab/${lab.bridge}";
-          };
-          operatingSystem = {
-            type = "nixos";
-            templateFileId = "local:vztmpl/fleetkit-lab.tar.xz";
-          };
-          startOnBoot = false;
-          started = true;
-        };
-      };
+      providers.proxmox = proxmox "lab" lab.bridge;
     };
     operators = {
       principals.tester = {
@@ -130,6 +160,23 @@ in
         };
       };
       guestDefaults.defaultDatastore = "lab/${lab.datastore}";
+      staging = {
+        targets = lib.genAttrs [ "lab" "annex" ] (at: {
+          on = "${at}/${lab.node}";
+          network = "${at}/trial";
+          bridge = "${at}/${lab.stageBridge}";
+          datastore = "${at}/${lab.datastore}";
+          memoryMiB = 512;
+        });
+        guests.box = {
+          method = lab.staging;
+          target = if lab.staging == "replica" then "annex" else "lab";
+          vmid = lab.stageId;
+          address = "${lab.stageNet}.${toString (lab.stageId - 9100)}";
+          # The data of the running guest came along.
+          prepare = lib.optionalString (lab.staging != "throwaway") "grep -q kept /var/lib/lab-data";
+        };
+      };
     };
     guests.trial = {
       box = guest 9101 "lxc" "${lab.net}.21" { } // {

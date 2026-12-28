@@ -6,6 +6,8 @@
 #                           move on. Asked while it waits for the deployer, it
 #                           confirms: a connection made after the activation is
 #                           the proof that the host can still be reached.
+#   recheck <id>            run the checks once more: passing, or failing and why
+#   back <id> <why>         go back after all, from a trial that had ended well
 #
 # The trial: `switch-to-configuration test` (the boot default stays the old
 # system, so a reboot also returns to it), the checks until they pass twice in
@@ -116,7 +118,11 @@ stopped)
   ;;
 back)
   conf "$(cat "$S.new")"
-  back "the activation was stopped before it ended"
+  back "${3:-the activation was stopped before it ended}"
+  ;;
+recheck)
+  wrong=$(check | tr -s '\n\t ' ' ' | cut -c1-600)
+  echo "fleetkit:$([ -z "$wrong" ] && echo passing || echo failing) $(live) $wrong"
   ;;
 settle)
   [ -e "$S.state" ] || { echo "fleetkit:unknown $(live) this host knows nothing of the activation (restarted?)"; exit 0; }

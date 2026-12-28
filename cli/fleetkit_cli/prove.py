@@ -94,7 +94,10 @@ def toplevels(s: Settings, f: str, names: list[str]) -> dict[str, str]:
 def ssh_command(node: dict[str, Any], script: str) -> list[str]:
     """As Colmena connects (SSH_CONFIG_FILE, targetUser, targetPort, the
     privilege escalation), on a connection of its own every time: a shared one
-    from before the activation would prove nothing."""
+    from before the activation would prove nothing. `inside` turns the script
+    into one that runs it in a guest of that node (staging.py)."""
+    if node.get("inside"):
+        script = node["inside"](script)
     cmd = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=10",
            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]
     if os.environ.get("SSH_CONFIG_FILE"):
@@ -120,6 +123,41 @@ def ask(node: dict[str, Any], script: str, stdin: str = "", timeout: float = 120
     if not said:
         return {"error": " ".join(err.split())[-300:] or "it said nothing"}
     return dict(zip(("state", "running", "detail"), said[-1]))
+
+
+def trial(node: dict[str, Any], did: str, top: str, previous: Optional[str],
+          say: Callable[[dict[str, Any]], None] = lambda a: None,
+          clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """Activate `top`, which the node already has, on trial and wait until the
+    node has settled. -> {state, expected, previous, running, detail}, the
+    state one of the four at the top of this file."""
+    file = f"/run/fleetkit/{did}.sh"
+    end = clock() + ACTIVATION + node["timeout"] + 120
+    r = {"state": "starting", "expected": top, "previous": previous, "running": None, "detail": ""}
+
+    def heard(a: dict[str, str]) -> None:
+        if a.get("state") and a["state"] != r["state"]:
+            say(a)
+        r.update(a)
+
+    heard(ask(node, f"mkdir -p -m 700 /run/fleetkit && cat >{file} && bash {file} start {did} {top}",
+              SCRIPT.read_text()))
+    while r["state"] not in FINAL and r["state"] not in ("busy", "absent", "unknown") and clock() < end:
+        heard(ask(node, f'if [ -e {file} ]; then bash {file} settle {did} 20; else '
+                        f'echo "fleetkit:unknown $(readlink -e /run/current-system) '
+                        f'the node knows nothing of the activation (restarted?)"; fi'))
+        if r["state"] not in FINAL:
+            sleep(1)
+    error = r.pop("error", None)
+    if r["state"] == "healthy" and r["running"] != r["expected"]:
+        r.update(state="unhealthy", detail=f"runs {r['running']}, not what was deployed")
+    elif r["state"] in ("rollback-failed", "absent"):
+        r["state"] = "unhealthy"
+    elif r["state"] == "busy":
+        r["state"] = "unknown"
+    elif r["state"] not in FINAL:
+        r.update(state="unknown", detail=r["detail"] or f"no outcome in time (last: {r['state']}; {error or ''})")
+    return r
 
 
 def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, where: Path | None = None,
@@ -152,34 +190,11 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
     # From here on a cancel changes nothing: each node settles by itself, and
     # this only waits for it.
     did = uuid.uuid4().hex[:12]
-    file = f"/run/fleetkit/{did}.sh"
 
     def prove(n: str) -> dict[str, Any]:
-        end = clock() + ACTIVATION + about[n]["timeout"] + 120  # its own: it may have waited for a free worker
-        r = {"state": "starting", "expected": tops[n], "previous": before[n]["running"], "running": None, "detail": ""}
-
-        def heard(a: dict[str, str]) -> None:
-            if a.get("state") and a["state"] != r["state"]:
-                ev.emit("nixos", "node", hive=hive, node=n, **a)
-            r.update(a)
-
-        heard(ask(about[n], f"mkdir -p -m 700 /run/fleetkit && cat >{file} && bash {file} start {did} {tops[n]}",
-                  SCRIPT.read_text()))
-        while r["state"] not in FINAL and r["state"] not in ("busy", "absent", "unknown") and clock() < end:
-            heard(ask(about[n], f'if [ -e {file} ]; then bash {file} settle {did} 20; else '
-                                f'echo "fleetkit:unknown $(readlink -e /run/current-system) '
-                                f'the node knows nothing of the activation (restarted?)"; fi'))
-            if r["state"] not in FINAL:
-                sleep(1)
-        error = r.pop("error", None)
-        if r["state"] == "healthy" and r["running"] != r["expected"]:
-            r.update(state="unhealthy", detail=f"runs {r['running']}, not what was deployed")
-        elif r["state"] in ("rollback-failed", "absent"):
-            r["state"] = "unhealthy"
-        elif r["state"] == "busy":
-            r["state"] = "unknown"
-        elif r["state"] not in FINAL:
-            r.update(state="unknown", detail=r["detail"] or f"no outcome in time (last: {r['state']}; {error or ''})")
+        # Its time starts here: it may have waited for a free worker.
+        r = trial(about[n], did, tops[n], before[n]["running"],
+                  lambda a: ev.emit("nixos", "node", hive=hive, node=n, **a), clock, sleep)
         ev.emit("nixos", "proven", hive=hive, node=n, **r)
         return r
 

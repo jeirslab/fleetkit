@@ -4,6 +4,7 @@
   fleetkit render ESTATE [STACK]         write the Pulumi projects, print where
   fleetkit preview ESTATE [options]      pulumi preview + colmena build
   fleetkit deploy ESTATE [options]       pulumi up + colmena apply
+  fleetkit stage ESTATE [options]        try new systems in staged guests, not in production
   fleetkit adopt ESTATE [options]        import what already exists into state
   fleetkit forget ESTATE STACK URN       drop a resource the program no longer has from state
   fleetkit rehome ESTATE STACK KEY       record a guest moved by hand to another node, without a replace
@@ -31,7 +32,7 @@ from . import adopt as adoption
 from . import forget as forgetting
 from . import rehome as rehoming
 from . import unlock as unlocking
-from . import guard, pipeline, render
+from . import guard, pipeline, render, staging
 from .events import Cancelled, Emitter
 from .prove import ProveError
 from .settings import Settings, SettingsError
@@ -227,6 +228,34 @@ def deploy(ctx: click.Context, estate: str, goal: str, prove: bool, **kw) -> Non
     guest that is not named is protected for the run. Ctrl-C stops the engine
     after the step in flight; again, at once."""
     _run(ctx, estate, False, goal, kw, prove)
+
+
+@cli.command("stage")
+@click.argument("estate")
+@click.option("--hive", help="Hive under hives.* (default: the estate).")
+@click.option("--on", multiple=True, help="Only these guests (a name or @tag; repeat).")
+@click.option("--json", "as_json", is_flag=True, help="Events as JSON lines on stdout.")
+@click.pass_context
+def stage_cmd(ctx: click.Context, estate: str, hive: str | None, on: tuple[str, ...], as_json: bool) -> None:
+    """Try the new system of each guest in a staged guest; production keeps what it runs.
+
+    How a guest is staged is fleet.estates.<estate>.staging in the model
+    (docs/staging.md): in a throwaway guest, a copy, a thin clone, or one that
+    keeps running. It fails unless every guest passed its checks there."""
+    s = _settings(ctx)
+    ev = Emitter(_printer(as_json))
+    try:
+        with _signals(ev), render.Run(s, "stage") as rundir:
+            result = staging.run(s, hive or estate, ev, list(on), rundir.dir)
+    except Cancelled as e:
+        raise _cancelled(e)
+    except staging.StagingError as e:
+        if as_json:
+            click.echo(json.dumps({"failed": True, **ev.redact(e.result)}))
+        raise click.ClickException(ev.redact(str(e)))
+    except Exception as e:  # noqa: BLE001 - shown as the command's error
+        raise click.ClickException(ev.redact(f"{type(e).__name__}: {e}"))
+    click.secho(json.dumps({"staging": result}), fg="green", err=not as_json)
 
 
 @cli.command("adopt")

@@ -1,0 +1,32 @@
+{
+  "negative": [
+    { "name": "vm", "expect": "guests\\.menu\\.method: throwaway is not offered here: it is a VM: its address and its keys are part of its own system",
+      "module": "{ lib, ... }: { fleet.guests.bakery.menu = { kind = lib.mkForce \"vm\"; disks = lib.mkForce [ { role = \"root\"; size = 8; datastore = \"north/fast\"; interface = \"virtio0\"; } ]; }; }" },
+    { "name": "no-thin-clone", "expect": "guests\\.till\\.method: clone is not offered here: /data is on tank \\(zfspool\\), which has no thin clone of a running container \\(lvmthin has\\)",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.till.method = lib.mkForce \"clone\"; }" },
+    { "name": "clone-elsewhere", "expect": "guests\\.oven\\.method: standing is not offered here: a thin clone stays on its server, north/anvil, and the target is on south/hammer",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.oven = { target = lib.mkForce \"away\"; address = lib.mkForce \"10.4.9.14\"; }; }" },
+    { "name": "replica-at-home", "expect": "guests\\.stock\\.method: replica is not offered here: the target is on the guest's own server, north/anvil",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.stock = { target = lib.mkForce \"bench\"; address = lib.mkForce \"10.3.9.15\"; }; }" },
+    { "name": "copy-would-lack", "expect": "guests\\.ledger\\.method: copy is not offered here: /data has backup = false, so a copy would lack it",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.ledger.method = lib.mkForce \"copy\"; }" },
+    { "name": "no-snapshot", "expect": "guests\\.menu\\.method: copy is not offered here: / is on plain \\(dir\\), which has no snapshot of a running container",
+      "module": "{ lib, ... }: { fleet.guests.bakery.menu.disks = lib.mkForce [ { role = \"root\"; size = 8; datastore = \"north/plain\"; } ]; fleet.estates.bakery.staging.guests.menu.method = lib.mkForce \"copy\"; }" },
+    { "name": "same-network", "expect": "guests\\.menu\\.target: its network north/shop is one the guest itself is on",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.targets.bench.network = lib.mkForce \"north/shop\"; }" },
+    { "name": "taken-vmid", "expect": "guests\\.menu\\.vmid: 112 is another guest's on site north",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.menu.vmid = lib.mkForce 112; }" },
+    { "name": "taken-address", "expect": "guests\\.menu\\.address: 10\\.3\\.9\\.12 is taken on north/trial",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.menu.address = lib.mkForce \"10.3.9.12\"; }" },
+    { "name": "address-elsewhere", "expect": "guests\\.menu\\.address: \"10\\.9\\.9\\.9\" is not an address of north/trial",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.menu.address = lib.mkForce \"10.9.9.9\"; }" },
+    { "name": "no-target", "expect": "guests\\.menu\\.target: the method throwaway needs it",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.menu.target = lib.mkForce null; }" },
+    { "name": "unknown-target", "expect": "guests\\.menu\\.target: \"moon\" is not a staging target of estate bakery \\(its targets: away, bench\\)",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.menu.target = lib.mkForce \"moon\"; }" },
+    { "name": "unknown-guest", "expect": "staging\\.guests\\.ghost: \"ghost\" is not a guest of estate bakery",
+      "module": "_: { fleet.estates.bakery.staging.guests.ghost.method = \"none\"; }" },
+    { "name": "bridge-without-network", "expect": "staging\\.targets\\.away\\.bridge: \"south/br9\" does not carry the network \"south/shop\"",
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.targets.away.network = lib.mkForce \"south/shop\"; }" }
+  ]
+}

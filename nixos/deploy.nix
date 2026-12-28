@@ -53,6 +53,14 @@ in
       default = 120;
       description = "Seconds the deployer has to reach the host again after the checks passed.";
     };
+    # From the model (modules/staging.nix), for the runner to read with the hive.
+    # The system does not depend on it.
+    staging = lib.mkOption {
+      type = lib.types.attrsOf lib.types.anything;
+      default = { };
+      internal = true;
+      description = "How this guest is staged: `plan` (fleet.report.staging) and `module`.";
+    };
   };
 
   config.environment.etc =

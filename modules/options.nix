@@ -41,6 +41,7 @@ in
     ./repos.nix
     ./guests.nix
     ./addons.nix
+    ./staging.nix
   ];
 
   options = {

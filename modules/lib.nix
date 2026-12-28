@@ -36,9 +36,25 @@ let
       assertion = builtins.elem value ids;
       message = "${where}: ${kind} reference \"${value}\" does not exist (known ${kind} ids: ${concatStringsSep ", " ids})";
     };
+
+  # Read-only derived views only (never set by config): a JSON value.
+  jsonValue =
+    types.nullOr (
+      types.oneOf [
+        types.bool
+        types.int
+        types.float
+        types.str
+        (types.listOf jsonValue)
+        (types.attrsOf jsonValue)
+      ]
+    )
+    // {
+      description = "JSON value (derived, read-only)";
+    };
 in
 {
-  inherit idsOf nestedIdsOf;
+  inherit idsOf nestedIdsOf jsonValue;
 
   # A read-only identifier. Its only definition is this default, so any
   # attempt by config to set `id` fails with "read-only, but it's set
