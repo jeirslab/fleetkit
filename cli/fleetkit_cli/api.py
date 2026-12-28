@@ -79,7 +79,9 @@ class Resolution(BaseModel):
                                                     "verified it).")
     allow: dict[Literal["replace", "delete", "update", "create"], list[str]] = Field(
         default_factory=dict, description="With accept: the changes approved for the run it queues, by op "
-                                          "(names as POST /v1/deploys allow_<op> takes them); not a rollback.")
+                                          "(names as POST /v1/deploys allow_<op> takes them); not a rollback. "
+                                          "Every estate of the run gets every name: a bare name approves "
+                                          "that key in each of them. Refused while a newer merge is queued.")
 
 
 class Refusal(BaseModel):

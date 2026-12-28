@@ -291,6 +291,10 @@ def test_an_operator_approves_a_replace_for_one_run(env):
     stopped = only(env.p, "needs-operator")["id"]
     with pytest.raises(ValueError, match="needs accept"):
         env.p.resolve(stopped, "x", "operator", allow={"replace": ["app-1"]})
+    env.p.state["queued"] = {"sha": "newer", "pr": 9, "at": 0, "source": "t"}
+    with pytest.raises(ValueError, match="newer merge is queued"):
+        env.p.resolve(stopped, "x", "operator", accept=True, allow={"replace": ["app-1"]})
+    del env.p.state["queued"]
     with pytest.raises(ValueError, match="allow takes"):
         env.p.resolve(stopped, "x", "operator", accept=True, allow={"destroy": ["app-1"]})
     env.deployer.allows.clear()

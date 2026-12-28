@@ -636,6 +636,9 @@ class Pipeline:
             allow = {op: list(v) for op, v in (allow or {}).items() if v}
             if allow and not accept:
                 raise ValueError("allow approves changes of the run accept queues: it needs accept")
+            if allow and self.state.get("queued"):
+                raise ValueError("a newer merge is queued: its run would carry a range nobody previewed; "
+                                 "resolve without allow and approve on the run that stops")
             if set(allow) - {"replace", "delete", "update", "create"}:
                 raise ValueError(f"allow takes replace, delete, update, create; not {sorted(allow)}")
             if accept and r["state"] == "reverting":
@@ -650,10 +653,7 @@ class Pipeline:
         if accept:
             self._green(self.git.first_parents(r["base"], r["sha"]))
             with self.lock:
-                if self.state.get("queued") and allow:
-                    # a newer merge is queued: its run carries this range, and the approval
-                    self.state["queued"]["allow"] = allow
-                elif not self.state.get("queued"):
+                if not self.state.get("queued"):
                     self.state["queued"] = {"sha": r["sha"], "pr": r["pr"], "at": self.clock(),
                                             "source": f"accepted by {by}",
                                             "retry_of": r.get("retry_of") or r["id"],
