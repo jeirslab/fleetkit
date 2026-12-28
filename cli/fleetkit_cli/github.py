@@ -111,20 +111,22 @@ class GitHub:
         # check suite -> workflow name and file: a check run does not carry its workflow.
         # Needs actions:read; without it names stay bare, as before this lookup.
         wf: dict[int, str] = {}
-        wpath: dict[int, str] = {}
+        wpath: dict[int, tuple[str, str]] = {}
         try:
             wpage = 1
             while True:
                 got = (self._req("GET", f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={wpage}") or {}).get("workflow_runs") or []
                 wf.update({r["check_suite_id"]: r["name"] for r in got})
-                wpath.update({r["check_suite_id"]: r["path"] for r in got if r.get("path")})
+                wpath.update({r["check_suite_id"]: (r["path"], r.get("event", "")) for r in got if r.get("path")})
                 if len(got) < 100:
                     break
                 wpage += 1
         except GitHubError:
-            wf = {}
-        # Newest per (app, workflow file, name): every event starts a new check suite
-        # (a title edit re-runs ticket-key), so the newest run of one file counts.
+            wf, wpath = {}, {}
+        # Newest per (app, workflow file and event, name): every event starts a new check
+        # suite (a title edit re-runs ticket-key), so the newest run of one file counts.
+        # The event is in the key: a workflow_dispatch run skips pull_request-only jobs,
+        # and a skipped job must not replace the red one of the pull request.
         # Across files the worst wins below, so a second workflow that takes the same
         # `name:` (a PR author picks it) cannot hide a red run with a later green one.
         # Without the file (no actions:read) the suite stands in: stricter, never looser.

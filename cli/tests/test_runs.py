@@ -803,13 +803,35 @@ def test_github_checks_a_later_event_of_the_same_workflow_clears_red(monkeypatch
             return {"statuses": []}
         if "/actions/runs" in path:
             f = ".github/workflows/ticket-key.yml"
-            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f},
-                                      {"check_suite_id": 2, "name": "ticket-key", "path": f}]}
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ticket-key", "path": f, "event": "pull_request"},
+                                      {"check_suite_id": 2, "name": "ticket-key", "path": f, "event": "pull_request"}]}
         return {"check_runs": runs}
 
     monkeypatch.setattr(gh, "_req", req)
     out = gh.checks("acme/estate", "abc")
     assert out["ticket-key / ticket-key"] == "success" and out["ticket-key"] == "success"
+
+
+def test_github_checks_a_dispatched_run_that_skips_cannot_hide_red(monkeypatch):
+    # The PR's run is red; a workflow_dispatch of the same file skips the pull_request-only job.
+    gh = GitHub("t")
+    runs = [{"id": 10, "name": "protected guests", "app": {"slug": "github-actions"}, "check_suite": {"id": 1},
+             "conclusion": "failure"},
+            {"id": 20, "name": "protected guests", "app": {"slug": "github-actions"}, "check_suite": {"id": 2},
+             "conclusion": "skipped"}]
+
+    def req(method, path, body=None):
+        if "/status" in path:
+            return {"statuses": []}
+        if "/actions/runs" in path:
+            f = ".github/workflows/ci.yml"
+            return {"workflow_runs": [{"check_suite_id": 1, "name": "ci", "path": f, "event": "pull_request"},
+                                      {"check_suite_id": 2, "name": "ci", "path": f, "event": "workflow_dispatch"}]}
+        return {"check_runs": runs}
+
+    monkeypatch.setattr(gh, "_req", req)
+    out = gh.checks("acme/estate", "abc")
+    assert out["ci / protected guests"] == "failure" and out["protected guests"] == "failure"
 
 
 def test_github_checks_bare_name_while_unique_and_without_actions_read(monkeypatch):
