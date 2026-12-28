@@ -11,9 +11,11 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             check-run names) are green on its head, descends from stable, and is
             newer than the last commit a run deployed.
   queue     one run per repository. Merges that arrive meanwhile queue; the next
-            run takes the newest and covers the whole range stable..sha. Every
-            first-parent commit of that range must pass the same guard: a direct
-            push folded into a later merge stops the run for a person.
+            run takes the newest and covers the whole range stable..sha, so a
+            merge queued behind a newer one gets no run of its own. Every
+            first-parent commit of that range must pass the same guard, asked
+            again when the run starts: a refused merge whose checks are green by
+            then rides along, a direct push stops the run for a person.
   run       preview every estate; a delete or replace, a guard refusal, or any
             change to a resource matching FLEETKIT_PROTECT stops the run
             (needs-operator) before anything is applied. So does a protected
@@ -247,7 +249,7 @@ class Pipeline:
             self.alert(f"fleetkit: {source}: {sha[:12]} could not be checked, nothing queued: {e}")
             raise
         if why:
-            r = self._new(sha, pr, "refused")
+            r = self._new(sha, pr, "refused", reason=why)  # in the run list, not only its log
             self._set(r, "refused", f"{source}: {why}; nothing deploys", alert=True)
             return {"refused": why, "run": self.get(r["id"])}
         self._green([sha])
