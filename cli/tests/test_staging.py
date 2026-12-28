@@ -234,6 +234,25 @@ def test_prepare_runs_with_the_network_off(lab):
     assert net[net.index("prepare"):] == ["prepare", "up"] and set(net[:net.index("prepare")]) == {"down"}
 
 
+def test_what_passed_is_not_tried_again_for_an_approval(estate, monkeypatch):
+    p, tried = plan(), []
+    monkeypatch.setattr(staging, "plans", lambda s, f, on: {"till": p})
+    monkeypatch.setattr(staging, "build", lambda s, f, names, where: {"till": {"top": NEW, "staged": NEW}})
+    monkeypatch.setattr(staging, "stage", lambda *a: tried.append(1) or {"state": state, "detail": ""})
+
+    def go(**kw):
+        try:
+            return staging.run(estate.s, "mini", Emitter(lambda e: None), ["till"], estate.tmp, **kw)["till"]["state"]
+        except staging.StagingError:
+            return "failed"
+    state = "passed"
+    assert [go(reuse=True), go(reuse=True)] == ["passed"] * 2 and len(tried) == 1
+    p = plan(soak=60)  # staged otherwise: again
+    assert go(reuse=True) == "passed" and len(tried) == 2
+    state = "failed"  # asked for by hand: always tried, and a failure is remembered
+    assert [go(), go(reuse=True)] == ["failed"] * 2 and len(tried) == 4
+
+
 def test_a_run_reports_every_guest(estate, monkeypatch):
     all_ = {"till": plan(), "menu": plan("throwaway"), "sign": {"method": "none", "timeout": 1}}
     monkeypatch.setattr(staging, "plans", lambda s, f, on: {n: p for n, p in all_.items() if not on or n in on})

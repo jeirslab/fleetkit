@@ -27,6 +27,10 @@
     { "name": "unknown-guest", "expect": "staging\\.guests\\.ghost: \"ghost\" is not a guest of estate bakery",
       "module": "_: { fleet.estates.bakery.staging.guests.ghost.method = \"none\"; }" },
     { "name": "bridge-without-network", "expect": "staging\\.targets\\.away\\.bridge: \"south/br9\" does not carry the network \"south/shop\"",
-      "module": "{ lib, ... }: { fleet.estates.bakery.staging.targets.away.network = lib.mkForce \"south/shop\"; }" }
+      "module": "{ lib, ... }: { fleet.estates.bakery.staging.targets.away.network = lib.mkForce \"south/shop\"; }" },
+    { "name": "promotion-class", "expect": "promotion\\.guests\\.oven\\.holds: ovens is not a class \\(data, network, sign-in, hub, kiosk; name another",
+      "module": "{ lib, ... }: { fleet.estates.bakery.promotion.guests.oven.holds = lib.mkForce [ \"ovens\" ]; }" },
+    { "name": "promotion-guest", "expect": "promotion\\.guests\\.tlil: \"tlil\" is not a guest of estate bakery",
+      "module": "{ fleet.estates.bakery.promotion.guests.tlil.mode = \"automatic\"; }" }
   ]
 }

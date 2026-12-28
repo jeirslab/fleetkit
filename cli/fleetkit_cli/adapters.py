@@ -38,6 +38,7 @@ import time
 import urllib.request
 from typing import Any
 
+from . import prove
 from .jobs import TERMINAL, BusyError, JobManager
 from .pipeline import DeployRequest
 from .settings import Settings, _read_secret
@@ -145,7 +146,7 @@ class JobDeployer:
                     time.sleep(0.1)
         while j.state not in TERMINAL:
             j.wait_events(len(j.events), self.wait)
-        return {"state": j.state, "job": j.id, "result": j.result, "error": j.error}
+        return {"state": j.state, "status": prove.status(j.state, j.result, preview), "job": j.id, "result": j.result, "error": j.error}
 
 
 def ntfy(url: str, token: str | None):

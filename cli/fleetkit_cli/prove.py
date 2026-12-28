@@ -169,10 +169,11 @@ def trial(node: dict[str, Any], did: str, top: str, previous: Optional[str],
 
 
 def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, where: Path | None = None,
-        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep
-        ) -> dict[str, dict[str, Any]]:
+        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+        first: Callable[[dict[str, str]], None] = lambda tops: None) -> dict[str, dict[str, Any]]:
     """Deploy the nodes and prove each. -> {node: {state, expected, previous,
-    running, detail}}; ProveError unless all are healthy."""
+    running, detail}}; ProveError unless all are healthy. `first` gets the
+    toplevels right before the first activation; what it raises stops them all."""
     ev.check()
     f = nixos.hive_file(s, hive, where)
     about = describe(s, f)
@@ -193,6 +194,7 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
     if silent:
         raise nixos.NixosError(f"nothing was activated: no answer from {', '.join(silent)}")
     ev.check()
+    first(tops)
     # From here on a cancel changes nothing: each node settles by itself, and
     # this only waits for it.
     did = uuid.uuid4().hex[:12]
@@ -226,4 +228,4 @@ def status(state: str, result: Optional[dict[str, Any]], preview: bool = False) 
         return "healthy" if nodes and all(x == "healthy" for x in nodes) else "applied"
     if "unhealthy" in nodes or "rolled-back" in nodes:
         return "unhealthy"
-    return "unknown" if "unknown" in nodes else "failed"
+    return next((x for x in ("unknown", "waiting") if x in nodes), "failed")

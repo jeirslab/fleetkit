@@ -4,7 +4,7 @@
 # onto them with --prove: a good one stays, one that is broken without any
 # command failing goes back, one that cuts the guests off comes back by itself.
 #
-#   LAB_HOST=<address> tests/lab_e2e.sh up|good|broken|cutoff|stage|down|all
+#   LAB_HOST=<address> tests/lab_e2e.sh up|good|broken|cutoff|stage|promote|down|all
 #
 # `stage` tries every staging method (docs/staging.md) on the container: a good
 # release passes, a broken one does not, and the container itself keeps its
@@ -44,7 +44,7 @@ CFG
 node() { ssh -F "$D/ssh_config" -o BatchMode=yes "root@$LAB_HOST" "$@" </dev/null; }
 say() { printf '\n== %s\n' "$*"; }
 
-estate() { # <release> [staging method]: the estate repo at that release
+estate() { # <release> [staging method] [promotion mode]: the estate repo at that release
   [[ $E == "$D/estate" ]] || cp -r "$D/estate/secrets" "$E/"
   rm -rf "$E/lab" && cp -r "$ROOT/tests/lab" "$E/lab"
   cat >"$E/flake.nix" <<NIX
@@ -56,7 +56,7 @@ estate() { # <release> [staging method]: the estate repo at that release
       pkgs = import nixpkgs { system = "x86_64-linux"; };
       runs = release: [ { _module.args = { inherit release; }; } ];
       fleet = images: fleetkit.lib.fleet { modules = [ (import ./lab/estate.nix {
-        lab = { host = "$LAB_HOST"; node = "$NODE"; net = "$NET"; bridge = "$BRIDGE"; datastore = "$STORE"; key = "$(cut -d' ' -f1-2 "$KEY.pub")"; stageNet = "$STAGE_NET"; stageBridge = "$STAGE_BRIDGE"; staging = "${2:-none}"; stageId = $ID; inherit images; };
+        lab = { host = "$LAB_HOST"; node = "$NODE"; net = "$NET"; bridge = "$BRIDGE"; datastore = "$STORE"; key = "$(cut -d' ' -f1-2 "$KEY.pub")"; stageNet = "$STAGE_NET"; stageBridge = "$STAGE_BRIDGE"; staging = "${2:-none}"; promotion = ${3:-null}; stageId = $ID; inherit images; };
       }) ]; };
       first = fleetkit.lib.mkSystems { fleet = fleet { ct = "/nix/store/none"; vm = "/nix/store/none"; }; estate = "trial"; modules = runs "first"; inherit nixpkgs; };
       now = fleet { ct = "$D/images/ct.tar.xz"; vm = "$D/images/vm.qcow2"; };
@@ -134,6 +134,35 @@ stage() {
   echo "$NET.21 still says $was, and never restarted"
 }
 
+promoted() { # <release> <promotion mode, as Nix> <the status box must end in> [options]
+  local out="$D/promote-$1" want=$3
+  say "promote the release $1, declared $2${4:+, $4 $5}: box must end $want"
+  estate "$1" clone "$2"
+  fk deploy trial --no-infra --on box --promote ${4:+"$4" "$5"} --json >"$out.jsonl" 2>"$out.err" || true
+  jq -r 'select(.stage == "staging" or .stage == "promotion" or .kind == "proven") | "\(.ts | floor | todate) \(.stage) \(.kind) \(.name // .detail // .why // "")"' "$out.jsonl"
+  [[ $(jq -rs 'last | .nodes.box.state // "staging \(.staging.box.state)"' "$out.jsonl") == "$want" ]] \
+    || { tail -n 5 "$out.err"; echo "FAIL: box did not end $want"; exit 1; }
+}
+snaps() { node "pct listsnapshot 9101 | grep -oE 'fleetkit_[0-9]{14}' || true"; }
+promote() { # the same guest with data waits without `automatic` and is promoted with it, in place
+  # What must stay: its data, its keys, its network card, and the running container itself.
+  local same='pct exec 9101 -- /bin/sh -c "PATH=/run/current-system/sw/bin; cat /var/lib/lab-data /etc/machine-id /etc/ssh/ssh_host_ed25519_key.pub"; pct config 9101 | grep net0; ps -o pid=,lstart= -p $(lxc-info -n 9101 -pH)'
+  node "pct exec 9101 -- /bin/sh -c 'echo kept >/var/lib/lab-data'; for s in \$(pct listsnapshot 9101 | grep -oE 'fleetkit_[0-9]{14}'); do pct delsnapshot 9101 \$s; done"
+  local was before; was=$(page 21) before=$(node "$same")
+  promoted next null waiting
+  [[ $(page 21) == "$was" && -z $(snaps) ]] || { echo "FAIL: production changed while it waited"; exit 1; }
+  promoted next '"automatic"' healthy
+  [[ $(page 21) == next && $(snaps | wc -l) == 1 ]] || { echo "FAIL: $(page 21), snapshots: $(snaps)"; exit 1; }
+  local first; first=$(snaps)
+  promoted broken '"automatic"' "staging failed"
+  [[ $(page 21) == next && $(snaps) == "$first" ]] || { echo "FAIL: a failed staging changed production"; exit 1; }
+  promoted good null waiting
+  promoted good null healthy --approve "$(jq -rs 'last | .nodes.box.approve' "$D/promote-good.jsonl")"
+  [[ $(page 21) == good && $(snaps | wc -l) == 1 && $(snaps) != "$first" ]] || { echo "FAIL: $(page 21), snapshots: $(snaps)"; exit 1; }
+  [[ $(node "$same") == "$before" ]] || { echo "FAIL: not the same guest any more"; diff <(echo "$before") <(node "$same"); exit 1; }
+  echo "the same container, data, keys and address all along"
+}
+
 up() {
   say "images"
   mkdir -p "$D/images"
@@ -176,9 +205,10 @@ for step in "${@:-all}"; do
   cutoff) outcome cutoff rolled-back && expect "${AFTER:-good}" ;;
   stage) stage ;;
   staged:*) IFS=: read -r _ m r want <<<"$step"; staged "$m" "$r" "$want" ;; # one run of it
+  promote) promote ;;
   down) down ;;
-  all) up; outcome good healthy; expect good; outcome broken rolled-back; expect good; outcome cutoff rolled-back; expect good; stage ;;
-  *) echo "up, good, broken, cutoff, stage, down or all" >&2; exit 2 ;;
+  all) up; outcome good healthy; expect good; outcome broken rolled-back; expect good; outcome cutoff rolled-back; expect good; stage; promote ;;
+  *) echo "up, good, broken, cutoff, stage, promote, down or all" >&2; exit 2 ;;
   esac
 done
 echo PASS

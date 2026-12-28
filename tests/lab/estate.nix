@@ -162,6 +162,10 @@ in
         };
       };
       guestDefaults.defaultDatastore = "lab/${lab.datastore}";
+      promotion.guests.box = {
+        holds = [ "data" ];
+        mode = lab.promotion;
+      };
       staging = {
         targets = lib.genAttrs [ "lab" "annex" ] (at: {
           on = "${at}/${lab.node}";

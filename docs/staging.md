@@ -92,13 +92,83 @@ names production's own address), it is not, and the outcome says `exact: false`.
 A throwaway guest has new host keys, so it cannot decrypt production's secrets;
 a service that needs some gets test values from `module`.
 
+## Promotion (`deploy --promote`, `modules/promotion.nix`, `cli/fleetkit_cli/promote.py`)
+
+`fleetkit stage` only tries. `fleetkit deploy shop --promote` stages every guest
+whose system changes, and then gives production the same system, in place: a
+proven switch ([pulumi.md](pulumi.md)) in the guest that is there, with its
+data, address and identity. Who lets it in is a setting:
+
+```nix
+fleet.estates.shop.promotion = {
+  default = "automatic";                # for the estate
+  classes.data = "approval";            # per class of guest
+  guests.till = {
+    holds = [ "data" ];                 # what it holds
+    mode = "automatic";                 # for this guest
+  };
+  guests.menu.holds = [ ];              # nothing: it can be made anew
+};
+```
+
+The most specific one wins: the guest's `mode`, then its classes, then the
+estate's `default`. A guest of several classes needs approval when one of them
+does. `automatic` may be declared for anything. When nothing is declared:
+
+| The guest | |
+|---|---|
+| `holds = [ ]` | automatic |
+| holds `data`, `network`, `sign-in` or `hub` | approval |
+| does not say what it holds | as one that holds `data` |
+| is automatic, but does not say how it is staged (`staging.guests`) | approval |
+| a node of a site | approval |
+
+A class of your own (`classes.kiosk = "approval"`) can be named in `holds` too.
+
+What happens:
+
+1. What changes is staged, before anything else of the deployment, Pulumi's
+   part included. One guest that fails its staging stops all of them. A guest
+   declared with the method `none` is not staged. One that does not exist yet
+   and is staged from itself (`copy`, `clone`, `standing`, `replica`) waits:
+   Pulumi creates it, and the next deployment stages it.
+2. A guest on `approval` waits. The deployment ends as not succeeded, its status
+   is `waiting`, and the other guests do go on. It says what to approve:
+   `--approve till=<hash of the system>` lets in that system, without staging it
+   again on the same runner. If another one was built since, that one waits.
+3. A guest that holds data, or does not say, gets a snapshot
+   (`fleetkit_<time>`) before the first switch. One that cannot be taken stops
+   the deployment. Where the storage has none, the guest waits for a person
+   even when it is automatic, and the approval says `+no-snapshot`.
+4. The switch is proven: on trial, checked, kept or taken back by the node. A
+   rollback is software only; the message names the snapshot with the data from
+   before, and going back to it is a person's decision, since it also loses
+   what was written after. After a healthy switch the snapshots of earlier
+   healthy ones are removed and the last one stays. The snapshot of a promotion
+   that failed is never removed by fleetkit.
+
+It is off by default: `--promote`, `"promote": true` in a request, or
+`services.fleetkit.promote` (`FLEETKIT_PROMOTE`) for every switch the server
+runs, which no request can undo. A scoped token needs `allow` to approve. With
+`FLEETKIT_TRIGGER=verified` a run with a waiting guest stops for a person. The
+return to the stable commit after a failed review is a promotion like any
+other: a guest that waits is alerted, and the revert is opened all the same.
+
 ## Limits
 
-- A copy or a clone holds the data as after a power cut; the service must be able to start from that.
+- A copy or a clone holds the data as after a power cut; the service must be able
+  to start from that, and what it had only in memory is not there. A service that
+  writes its state out rarely (a blockchain node with a large cache) starts from
+  its last write, which can be far behind: make it write before staging, and have
+  a check that says how much came along.
 - A probe of the original (ping, port 22) is no firewall. Keep the target's
   network apart on the server or router.
 - A staged guest is not staged again by a change in how it is declared
   (`prepare`, another method). Destroy a kept one to have it made anew.
+- What Pulumi changes is not staged. It has its own preview and guard, and goes
+  on when a guest waits.
+- The snapshot of the last promotion stays and grows with what is written; a
+  thin pool must have room for it.
 - One guest after the other, and from one runner: two runs exclude each other
   only when they share a state directory.
 - A clone locks its original for the time it takes (under a minute on the lab);
@@ -108,4 +178,6 @@ a service that needs some gets test values from `module`.
 Tested by `tests/staging.sh` (each method on a made-up estate, and each
 refusal), `cli/tests/test_staging.py`, and `tests/lab_e2e.sh stage` on a real
 Proxmox (each method on LVM-thin; `replica` between two connections to one
-server, since that lab has one). ZFS was not tried.
+server, since that lab has one) and `tests/lab_e2e.sh promote` (one guest with
+data, waiting, automatic and approved). ZFS was not tried, and neither was the
+snapshot of a VM.

@@ -402,6 +402,7 @@ class Pipeline:
         self._update(r, None, applied=None)
         on = tuple(n for n in self.nixos_on if n not in r.get("skip_nodes", []))
         allow = r.get("allow") if what == "deploy" else None
+        waits = []
         for e in self.estates:
             out = self.deployer.deploy(e, sha, preview=False, on=on, **({"allow": allow} if allow else {}))
             # What is where: each estate's outcome is in the run's log.
@@ -410,8 +411,15 @@ class Pipeline:
                     self.state["last_deployed"] = {"sha": sha, "run": r["id"]}
                 self._update(r, f"{what} {e} at {sha[:12]}: {out['state']}",
                              jobs={**r.get("jobs", {}), f"{what}:{e}": out.get("job")})
+            if what == "rollback" and out.get("status") == "waiting":
+                waits.append(f"{e}: {out.get('error')}")  # the revert must not wait for that (docs/staging.md)
+                continue
             if out["state"] != "succeeded":
                 return f"{what} of {e} {out['state']}: {out.get('error')}"
+        if waits:
+            self._update(r, f"{what}: some guests wait for a person")
+            self.alert(f"run {self.url(r)}: the way back to {sha[:12]} waits for approval: {'; '.join(waits)}")
+            return None
         # Every estate runs `sha` now: only then may a person call it verified.
         self._update(r, None, applied=sha)
         return None
@@ -574,7 +582,8 @@ class Pipeline:
         if why:
             self._set(r, "needs-operator", f"failed review; {why}", True)
             return
-        self._update(r, f"estates back at {self.stable} {r['base'][:12]}")
+        back = f"back at {self.stable} {r['base'][:12]}" + ("" if r.get("applied") else ", but for guests that wait for approval")
+        self._update(r, f"estates {back}")
         name = f"fleetkit/revert-{r['id']}"
         keys = ", ".join(r.get("tickets", []))
         title = f"{keys + ': ' if keys else ''}Revert {r['base'][:10]}..{r['sha'][:10]} " \
@@ -589,7 +598,7 @@ class Pipeline:
         with self.lock:
             self.pending[str(pr.get("number"))] = [c for c, _ in self.git.log(r["base"], r["sha"])] + [commit]
             self._save()
-        note = f"Failed live review ({self.url(r)}); the estates are back at {self.stable} {r['base'][:12]} " \
+        note = f"Failed live review ({self.url(r)}); the estates are {back} " \
                f"and {pr.get('html_url')} reverts the change.\n\n{r['verdict']['evidence']}"
         self._update(r, f"revert #{pr.get('number')} opened; the queue waits for its merge",
                      revert_pr=pr.get("number"), revert_url=pr.get("html_url"),

@@ -134,6 +134,20 @@ in
           keys = [ "token" ];
         };
       };
+      # Who decides: the guest over its classes over the estate over fleetkit's own default.
+      promotion = {
+        classes.kiosk = "approval";
+        guests = {
+          menu.holds = [ ];
+          till.holds = [ "data" ];
+          ledger = {
+            holds = [ "data" ];
+            mode = "automatic";
+          };
+          oven.holds = [ "kiosk" ];
+          stock.holds = [ "network" ];
+        };
+      };
       staging = {
         targets = {
           bench = {

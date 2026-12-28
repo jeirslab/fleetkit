@@ -738,7 +738,7 @@ does not pass) or `unknown` (no answer in time); the job's `result.nodes` has
 each with `expected`, `previous`, `running` and `detail`. Anything but
 `healthy` on every node fails the job. A job's record has a `status` beside its
 `state`: queued, deploying, previewed, applied (it ran, nothing says that it works),
-healthy, unhealthy, failed, unknown, cancelled.
+healthy, waiting (for an approval), unhealthy, failed, unknown, cancelled.
 
 It is off by default: `deploy --prove`, `"prove": true` in a request, or
 `services.fleetkit.prove` for every switch the server runs, which no request
@@ -750,8 +750,8 @@ undone; and one node that goes back does not take the others with it.
 Tested by `cli/tests/test_prove.py`, `tests/activate.nix` (a NixOS VM: each way
 to fail) and `tests/lab_e2e.sh` (a container and a VM on a real Proxmox).
 
-To try a system in a guest that is not production first, see
-[staging.md](staging.md).
+To try a system in a guest that is not production first, and to say which guests
+get it without a person, see [staging.md](staging.md).
 
 ## Adopting what already exists (`fleetkit adopt`)
 
