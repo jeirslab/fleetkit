@@ -8,7 +8,7 @@
       "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.oven = { target = lib.mkForce \"away\"; address = lib.mkForce \"10.4.9.14\"; }; }" },
     { "name": "replica-at-home", "expect": "guests\\.stock\\.method: replica is not offered here: the target is on the guest's own server, north/anvil",
       "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.stock = { target = lib.mkForce \"bench\"; address = lib.mkForce \"10.3.9.15\"; }; }" },
-    { "name": "copy-would-lack", "expect": "guests\\.ledger\\.method: copy is not offered here: /data has backup = false, so a copy would lack it",
+    { "name": "copy-would-lack", "expect": "guests\\.ledger\\.method: copy is not offered here: /data is not in the guest's backups \\(backup = true\\), so a copy would lack it",
       "module": "{ lib, ... }: { fleet.estates.bakery.staging.guests.ledger.method = lib.mkForce \"copy\"; }" },
     { "name": "no-snapshot", "expect": "guests\\.menu\\.method: copy is not offered here: / is on plain \\(dir\\), which has no snapshot of a running container",
       "module": "{ lib, ... }: { fleet.guests.bakery.menu.disks = lib.mkForce [ { role = \"root\"; size = 8; datastore = \"north/plain\"; } ]; fleet.estates.bakery.staging.guests.menu.method = lib.mkForce \"copy\"; }" },

@@ -18,6 +18,7 @@ import json
 import re
 import shlex
 import subprocess
+import tempfile
 import time
 import urllib.parse
 import uuid
@@ -32,6 +33,7 @@ from .settings import Settings
 KEEPS = ("standing", "replica")
 COPYING = 24 * 3600  # seconds a copy of all data may take
 SNAPSHOT = "fleetkit_staging"
+RAW_OK = ("lxc.idmap", "lxc.apparmor.", "lxc.cap.")  # raw lines that say nothing of devices, mounts or networks
 
 
 class StagingError(nixos.NixosError):
@@ -55,6 +57,7 @@ class Proxmox:
         self.plan, self.at, self.of = plan, plan["staged"], plan["source"]
         self.id = str(self.at["vmid"])
         self.mark = f"fleetkit staging of {plan['guest']}"
+        self.note = f"/var/lib/fleetkit/staging-{self.id}"  # on the server: whose the vmid is, from before it exists
         # What prove.ask takes for a node: a script runs in the staged guest.
         self.node = {**self._server(self.at), "inside": self._inside}
 
@@ -101,19 +104,24 @@ class Proxmox:
         said = urllib.parse.unquote(c.get("description", "")).strip()
         if said == self.mark:
             return "ready"
-        if said == f"{self.mark}, unfinished":
+        # While Proxmox makes a container it has a lock and no description yet.
+        if said == f"{self.mark}, unfinished" or (not said and c.get("lock") == "create" and self.host(
+                f"cat {self.note} 2>/dev/null || true").strip() == self.mark):
             return "unfinished"
         raise nixos.NixosError(f"container {self.id} on {self.at['server']['id']} is not a staged guest of "
                                f"{self.plan['guest']} (its description says so): it is left alone")
 
     def destroy(self) -> None:
         if self.found():
-            self.host(f"pct unlock {self.id} || true; ! pct status {self.id} | grep -q running || pct stop {self.id}; "
-                      f"pct destroy {self.id} --purge 1", 1800)
+            self.host(f"pct unlock {self.id} || true; pct set {self.id} --protection 0 || true\n"
+                      f"! pct status {self.id} | grep -q running || pct stop {self.id}\n"
+                      f"pct destroy {self.id} --purge 1\nrm -f {self.note}", 1800)
 
-    def stop(self) -> None:
+    def cut(self) -> None:
+        """Off the network, stopped, and not started with its server."""
         if self.found():
-            self.host(f"pct stop {self.id}")
+            self.host(f"pct set {self.id} --onboot 0 --net0 {self._net(down=True)}\n"
+                      f"! pct status {self.id} | grep -q running || pct stop {self.id}")
 
     def _net(self, down: bool) -> str:
         a = self.at
@@ -126,29 +134,38 @@ class Proxmox:
         """The staged guest, running, with its own address and its network off."""
         how, unfinished = self.plan["method"], shlex.quote(f"{self.mark}, unfinished")
         name, i, src = shlex.quote(self.at["name"]), self.id, self.of["vmid"]
-        here = self.of["server"]["id"] == self.at["server"]["id"]
+        self.host(f"mkdir -p /var/lib/fleetkit\necho {shlex.quote(self.mark)} >{self.note}")
+        # In the same breath as the copy: it must not come up as its original when the server restarts now.
+        apart = f"pct set {i} --onboot 0 --net0 {self._net(down=True)}"
         if how == "throwaway":
             self._create(name, unfinished)
-        else:
-            disks = self._disks()
-        if how in ("clone", "standing"):
+        elif how in ("clone", "standing"):
+            self._disks()
             drop = f"! pct listsnapshot {src} | grep -qw {SNAPSHOT} || pct delsnapshot {src} {SNAPSHOT}"
             self.host(f"{drop}\npct snapshot {src} {SNAPSHOT}\ntrap '{drop}' EXIT\n"
-                      f"pct clone {src} {i} --snapname {SNAPSHOT} --full 0 --hostname {name} --description {unfinished}",
-                      COPYING)
-        elif how in ("copy", "replica"):
+                      f"pct clone {src} {i} --snapname {SNAPSHOT} --full 0 --hostname {name} --description {unfinished}\n"
+                      f"{apart}", COPYING)
+        else:
             out = f"vzdump {src} --mode snapshot --stdout --stdexcludes 0 --quiet 1"
-            into = f"pct restore {i} - {disks} --unique 1 --start 0 --hostname {name} --description {unfinished}"
-            if here:
-                self.host(f"{out} | {into}", COPYING)
+            into = f"pct restore {i} - {self._disks()} --unique 1 --start 0 --hostname {name} --description {unfinished}"
+            if self.of["server"]["id"] == self.at["server"]["id"]:
+                self.host(f"{out} | {into}\n{apart}", COPYING)
             else:
-                self._across(out, into)
+                self._across(out, f"{into} && {apart}")
         self._detach()
-        self.host(f"pct start {i}")
         self.boot()
         if self.plan["prepare"]:
             self.guest(self.plan["prepare"], 3600)
-        self.host(f"pct set {i} --net0 {self._net(down=False)} --description {shlex.quote(self.mark)}")
+
+    def ready(self) -> None:
+        """It may be used from now on: found again by the next run, and started with its server if it is kept."""
+        self.host(f"pct set {self.id} --onboot {int(self.plan['method'] in KEEPS)} --description {shlex.quote(self.mark)}")
+
+    def connect(self) -> None:
+        """The network on, and what failed without it started again."""
+        self.host(f"pct set {self.id} --net0 {self._net(down=False)}")
+        self.guest("systemctl reset-failed; systemctl start --no-block default.target; "
+                   "timeout 120 systemctl is-system-running --wait || true", 180)
 
     def _create(self, name: str, description: str) -> None:
         d, a = self.plan["declared"], self.at
@@ -175,10 +192,17 @@ class Proxmox:
             raise nixos.NixosError(f"{self.plan['guest']} ({self.of['vmid']}) does not exist on "
                                    f"{self.of['server']['id']}: there is nothing to copy")
         mounts = {k: v.split(",") for k, v in c.items() if re.fullmatch(r"rootfs|mp\d+", k)}
-        shared = [k for k in c if k.startswith("lxc.mount")] + [k for k, v in mounts.items() if v[0].startswith("/")]
+        shared = [k for k, v in mounts.items() if v[0].startswith("/")]
         if shared:
             raise nixos.NixosError(f"{self.plan['guest']} mounts directories of its server ({', '.join(sorted(shared))}); "
                                    "a copy would write to them too")
+        raw = sorted(k for k in c if k.startswith("lxc.") and not k.startswith(RAW_OK))
+        if raw:
+            raise nixos.NixosError(f"{self.plan['guest']} has raw settings a copy would share with it: {', '.join(raw)}")
+        left = [k for k, v in mounts.items() if k != "rootfs" and "backup=1" not in v]
+        if left and self.plan["method"] in ("copy", "replica"):
+            raise nixos.NixosError(f"{', '.join(left)} of {self.plan['guest']} is not in its backups (backup=1), "
+                                   "so a copy would lack its data")
         args = []
         for k, (_, *opts) in sorted(mounts.items()):
             size = next(o[5:] for o in opts if o.startswith("size="))
@@ -186,15 +210,24 @@ class Proxmox:
         return shlex.join(args)
 
     def _across(self, out: str, into: str) -> None:
-        with subprocess.Popen(prove.ssh_command(self._server(self.of), out), stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
-            try:
-                self._run(self._server(self.at), into, COPYING, p.stdout)
-            finally:
-                p.stdout.close()  # type: ignore[union-attr]  # a restore that failed ends the backup
-                said = p.stderr.read().decode(errors="replace")  # type: ignore[union-attr]
-        if p.returncode != 0:
-            raise nixos.NixosError(f"the backup of {self.plan['guest']} exited {p.returncode}: {' '.join(said.split())[-400:]}")
+        """A backup on one server, restored on another, through the runner."""
+        failed: Optional[nixos.NixosError] = None
+        with tempfile.TemporaryFile() as said:  # a pipe nobody reads would stop the backup once full
+            with subprocess.Popen(prove.ssh_command(self._server(self.of), out), stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=said) as p:
+                try:
+                    self._run(self._server(self.at), into, COPYING, p.stdout)
+                except nixos.NixosError as e:
+                    failed = e
+                finally:
+                    p.stdout.close()  # type: ignore[union-attr]  # a restore that failed ends the backup
+            said.seek(0)
+            why = " ".join(said.read().decode(errors="replace").split())[-400:]
+        if p.returncode != 0 and why:  # the cause, when the restore only saw an early end
+            raise nixos.NixosError(f"the backup of {self.plan['guest']} exited {p.returncode}: {why}"
+                                   + (f"; the restore: {failed}" if failed else ""))
+        if failed or p.returncode != 0:
+            raise failed or nixos.NixosError(f"the backup of {self.plan['guest']} exited {p.returncode}")
 
     def _detach(self) -> None:
         """Nothing of the original but its disks' contents: no address, no other
@@ -204,26 +237,39 @@ class Proxmox:
         cap = {"cores": min(int(c.get("cores", a["cores"] or 0)), a["cores"]) if a["cores"] else None,
                "memory": a["memoryMiB"]}
         self.host(f"pct set {self.id} --protection 0\n"
-                  f"pct set {self.id} --net0 {self._net(down=True)} --onboot {int(self.plan['method'] in KEEPS)} "
+                  f"pct set {self.id} --net0 {self._net(down=True)} --onboot 0 "
                   "--tags fleetkit-staging" + "".join(f" --{k} {v}" for k, v in cap.items() if v)
                   + (f" --delete {','.join(gone)}" if gone else ""))
 
+    def connected(self) -> bool:
+        return "link_down=1" not in (self._config(self.at) or {}).get("net0", "link_down=1")
+
+    def running(self) -> bool:
+        return "running" in self.host(f"pct status {self.id}")
+
     def boot(self) -> None:
-        self.host(f"pct status {self.id} | grep -q running || pct start {self.id}")
-        # `degraded` is no reason to stop: units may miss the network that is off.
+        """Started with its network off."""
+        self.host(f"pct set {self.id} --net0 {self._net(down=True)}\npct start {self.id}")
         self.host(f"for n in $(seq 60); do pct exec {self.id} -- /bin/sh -c '[ -e /run/current-system ]' </dev/null "
                   "&& exit 0; sleep 1; done; echo it did not start >&2; exit 1")
+        # `degraded` is no reason to stop: units may miss the network that is off.
         self.guest("timeout 120 systemctl is-system-running --wait || true", 180)
 
     def apart(self) -> None:
         """Refuse to go on when the staged guest can open a connection to its original."""
-        gw, addresses = self.at["gateway"], [x for x in self.of["addresses"] if x]
-        up = f"for n in $(seq 15); do ping -c1 -W1 {gw} >/dev/null 2>&1 && break; sleep 1; done\n" if gw else ""
-        reached = self.guest(f"{up}for a in {' '.join(addresses)}; do\n"
+        live = self._run(self._server(self.of), f"lxc-info -n {self.of['vmid']} -iH 2>/dev/null || true").split()
+        addresses = sorted({a for a in [*self.of["addresses"], *live] if a and not a.startswith("fe80")})
+        if not addresses and self.plan["method"] != "throwaway":
+            raise nixos.NixosError(f"no address of {self.plan['guest']} is known, so nothing says that the staged guest "
+                                   "cannot reach it")
+        gw = self.at["gateway"]
+        wait = f"for n in $(seq 15); do ping -c1 -W1 {gw} >/dev/null 2>&1 && break; sleep 1; done\n" if gw else ""
+        # An address the staged guest has itself (a bridge inside it) is not the original.
+        reached = self.guest(f"command -v ping timeout >/dev/null\n{wait}for a in {' '.join(addresses)}; do\n"
+                             "  ! ip -o addr | grep -qF \" $a/\" || continue\n"
                              "  if ping -c1 -W2 $a >/dev/null 2>&1 || timeout 3 bash -c \"</dev/tcp/$a/22\" 2>/dev/null\n"
                              "  then echo $a; fi\ndone").split()
         if reached:
-            self.stop()
             raise nixos.NixosError(f"the staged guest reaches its original at {', '.join(reached)}, so it was stopped: "
                                    "the target's network must not reach production")
 
@@ -299,22 +345,33 @@ def stage(plan: dict[str, Any], top: str, say: Callable[..., None], check: Calla
         say("destroy", why="left by a run that did not end")
         p.destroy()
         have = None
-    made = False
+    kept = bool(have)
+
+    def apart() -> None:
+        try:
+            p.apart()
+        except BaseException:
+            p.cut()
+            raise
+
     try:
         check()
-        if have:
-            p.boot()
-        else:
+        if not have:
             say("make")
             p.make()
-        made = True
-        p.apart()
+        elif not p.running():
+            p.boot()
+        if not have or not p.connected():
+            p.connect()
+        apart()
+        p.ready()
+        kept = keeps
         check()
         say("push")
         p.push(top)
         did = uuid.uuid4().hex[:12]
-        node = {**p.node, "timeout": plan["timeout"]}
-        before = prove.ask(node, 'echo "fleetkit:live $(readlink -e /run/current-system)"').get("running")
+        node = {**p.node, "timeout": plan["timeout"], "strict": True}
+        before = prove.running({"g": node}, ["g"])["g"].get("running")
         say("trial", system=top)
         r = prove.trial(node, did, top, before, lambda a: say("node", **a), clock, sleep)
         why = "" if r["state"] == "healthy" else f"{r['state']}: {r['detail']}"
@@ -325,13 +382,16 @@ def stage(plan: dict[str, Any], top: str, say: Callable[..., None], check: Calla
                 prove.ask(node, f"bash /run/fleetkit/{did}.sh back {did} {shlex.quote(why[:300])}; "
                                 f"bash /run/fleetkit/{did}.sh settle {did} 0", timeout=prove.ACTIVATION)
         if not why:
-            p.apart()  # again: the new system may route differently
-        now = prove.ask(node, 'echo "fleetkit:live $(readlink -e /run/current-system)"').get("running")
+            apart()  # again: the new system may route differently
+        now = prove.running({"g": node}, ["g"])["g"].get("running")
         return {"state": "failed" if why else "passed", "detail": why, "previous": before, "running": now}
     finally:
-        if not keeps or not made:
+        if not kept or not keeps:
             say("destroy")
-            p.destroy()
+            try:
+                p.destroy()
+            except nixos.NixosError as e:  # the outcome stands; the next run destroys it first
+                say("error", error=f"the staged guest is still there: {e}")
 
 
 def _soak(node: dict[str, Any], did: str, seconds: int, check: Callable[[], None], clock: Callable[[], float],

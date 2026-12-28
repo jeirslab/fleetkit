@@ -55,7 +55,7 @@ and a class like `Proxmox` in `staging.py`.
 | container, disks on LVM-thin | yes | yes | yes |
 | container, a disk on ZFS | yes | yes | no: ZFS clones only templates |
 | container, a disk on another storage | yes | no | no |
-| container with a mount of `backup = false` | yes | no: the copy would lack it | yes |
+| container with a mount that is not `backup = true` | yes | no: the copy would lack it | yes |
 | VM | no | no | no |
 
 A VM has its address in its own system, so a second one would answer for the
@@ -69,13 +69,19 @@ first, and it can be reached only over that network.
    state: the staged guest is known by its description (`fleetkit staging of
    <estate>/<guest>`), and a guest by that vmid without it is never touched.
 3. Before its first start it gets its own address, no other network, and none of
-   the original's devices or hooks. It starts with its network off.
+   the original's devices or hooks. It starts with its network off. An original
+   with a directory of its server mounted, or with raw `lxc.` lines, is refused:
+   a copy would share them.
 4. `prepare` runs in it, as root, with the network still off.
 5. The network comes on. If the staged guest can then open a connection to its
-   original, it is stopped and the staging has failed: a copy has the keys and
-   the identity of production.
+   original, it is cut off and stopped, and the staging has failed: a copy has
+   the keys and the identity of production. The same when no address of the
+   original is known, neither declared nor on its server.
 6. The system is copied into it through the server, activated on trial, and
-   checked until it passes twice in a row, then for `soak` seconds more.
+   checked until it passes twice in a row, then for `soak` seconds more. A unit
+   that fails counts even when it had failed before: on production it does not,
+   but here nobody else would notice. `module` can turn off one that cannot
+   work in a staged guest.
 7. It is destroyed, or kept (`standing`, `replica`). A kept one that failed goes
    back to the version that worked.
 
@@ -93,7 +99,10 @@ a service that needs some gets test values from `module`.
   network apart on the server or router.
 - A staged guest is not staged again by a change in how it is declared
   (`prepare`, another method). Destroy a kept one to have it made anew.
-- One guest after the other.
+- One guest after the other, and from one runner: two runs exclude each other
+  only when they share a state directory.
+- A clone locks its original for the time it takes (under a minute on the lab);
+  a backup of it in that time fails, and the other way round.
 - Staged and production are not compared with each other beyond the checks.
 
 Tested by `tests/staging.sh` (each method on a made-up estate, and each

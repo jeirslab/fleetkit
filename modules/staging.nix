@@ -94,8 +94,8 @@ let
           lacks "snapshot" snapshots
         else
           first (
-            map (d: "${d.path} has backup = false, so a copy would lack it") (
-              lib.filter (d: (d.backup or true) == false) disks
+            map (d: "${d.path} is not in the guest's backups (backup = true), so a copy would lack it") (
+              lib.filter (d: d.path != "/" && (d.backup or false) != true) disks
             )
           );
       otherServer = if t.on != g.on then null else "the target is on the guest's own server, ${g.on}";

@@ -1,7 +1,9 @@
 # Runs on the host, sent by prove.py; the host needs nothing installed first.
 #
-#   start <id> <toplevel>   activate <toplevel> on trial, in a unit of its own
-#                           that outlives this connection
+#   start <id> <toplevel> [strict]
+#                           activate <toplevel> on trial, in a unit of its own
+#                           that outlives this connection. A unit that failed
+#                           before does not count against it, unless `strict`
 #   settle <id> <seconds>   report the trial, waiting up to <seconds> for it to
 #                           move on. Asked while it waits for the deployer, it
 #                           confirms: a connection made after the activation is
@@ -75,7 +77,7 @@ start)
   [ -x "$new/bin/switch-to-configuration" ] || { echo "fleetkit:absent $(live) $new is not on this host"; exit 0; }
   live >"$S.prev"
   echo "$new" >"$S.new"
-  failed >"$S.failed"
+  [ "${4:-}" = strict ] && : >"$S.failed" || failed >"$S.failed"
   say activating
   conf "$new"
   bash=$(readlink -e "$(command -v bash)")

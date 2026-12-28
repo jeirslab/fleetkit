@@ -125,6 +125,13 @@ def ask(node: dict[str, Any], script: str, stdin: str = "", timeout: float = 120
     return dict(zip(("state", "running", "detail"), said[-1]))
 
 
+def running(about: dict[str, dict[str, Any]], names: list[str]) -> dict[str, dict[str, str]]:
+    """What each node runs now: {name: {running, ...}}, or {error} for one that gave no answer."""
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        return dict(zip(names, pool.map(lambda n: ask(
+            about[n], 'echo "fleetkit:live $(readlink -e /run/current-system)"'), names)))
+
+
 def trial(node: dict[str, Any], did: str, top: str, previous: Optional[str],
           say: Callable[[dict[str, Any]], None] = lambda a: None,
           clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
@@ -140,7 +147,8 @@ def trial(node: dict[str, Any], did: str, top: str, previous: Optional[str],
             say(a)
         r.update(a)
 
-    heard(ask(node, f"mkdir -p -m 700 /run/fleetkit && cat >{file} && bash {file} start {did} {top}",
+    heard(ask(node, f"mkdir -p -m 700 /run/fleetkit && cat >{file} && bash {file} start {did} {top}"
+              f"{' strict' if node.get('strict') else ''}",
               SCRIPT.read_text()))
     while r["state"] not in FINAL and r["state"] not in ("busy", "absent", "unknown") and clock() < end:
         heard(ask(node, f'if [ -e {file} ]; then bash {file} settle {did} 20; else '
@@ -180,9 +188,7 @@ def run(s: Settings, hive: str, ev: Emitter, on: Optional[list[str]] = None, whe
     if any(about[n]["keys"] for n in names):
         nixos.apply(s, hive, ev, "keys", names, where)
     tops = toplevels(s, f, names)
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        before = dict(zip(names, pool.map(lambda n: ask(
-            about[n], 'echo "fleetkit:live $(readlink -e /run/current-system)"'), names)))
+    before = running(about, names)
     silent = [f"{n} ({before[n]['error']})" for n in names if "error" in before[n]]
     if silent:
         raise nixos.NixosError(f"nothing was activated: no answer from {', '.join(silent)}")

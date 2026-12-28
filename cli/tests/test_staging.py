@@ -33,6 +33,7 @@ class Lab:
         self.ct = {112: {"rootfs": "fast:vm-112-disk-0,size=8G", "mp0": "tank:vm-112-disk-1,mp=/data,backup=1,size=20G",
                          "net0": "name=eth0,ip=10.3.0.12/24", "net1": "name=eth1,ip=10.5.0.12/24", "cores": "4",
                          "dev0": "/dev/net/tun", "protection": "1"}}
+        self.note = ""
         self.ran, self.fail, self.reaches, self.pushed = [], None, "", []
         self.trials = [{"state": "healthy", "detail": "", "running": NEW}]
         self.checks = [{"state": "passing"}]
@@ -41,7 +42,7 @@ class Lab:
         monkeypatch.setattr(staging.Proxmox, "_across", lambda p, out, into: self.host(f"{out} | {into}"))
         monkeypatch.setattr(prove, "trial", lambda node, did, top, before, say, clock, sleep: self.trials.pop(0))
         monkeypatch.setattr(prove, "ask", self.ask)
-        self.now = 0.0
+        self.now, self.addresses = 0.0, ""
 
     def ask(self, node, script, stdin="", timeout=120):
         if "recheck" in script:
@@ -61,7 +62,11 @@ class Lab:
         if m:
             c = self.ct.get(int(m[1]))
             return "".join(f"{k}: {v}\n" for k, v in c.items()) if c else ""
+        if script.startswith("lxc-info"):
+            return self.addresses
         self.ran.append(script)
+        if script.startswith("cat /var/lib/fleetkit/staging-912"):
+            return self.note
         if self.fail and self.fail in script:
             raise nixos.NixosError(f"exit 1: {self.fail} went wrong")
         if re.search(r"pct (clone|restore|create)", script):
@@ -98,9 +103,10 @@ def test_each_method(lab, method, how):
     assert r["state"] == "passed" and r["previous"] == OLD and lab.pushed == [NEW]
     assert len(lab.did(how)) == 1
     # Its own address before its first start, with the network off, and nothing else of the original.
-    first = next(i for i, x in enumerate(lab.ran) if "--net0" in x)
+    first = next(i for i, x in enumerate(lab.ran) if "--tags fleetkit-staging" in x)
     assert "ip=10.3.9.12/24" in lab.ran[first] and "tag=9,link_down=1" in lab.ran[first]
-    assert first < next(i for i, x in enumerate(lab.ran) if x == "pct start 912")
+    assert first < next(i for i, x in enumerate(lab.ran) if x.endswith("pct start 912"))
+    assert not any("link_down" not in x for x in lab.ran[:first] if "--net0" in x)
     if method != "throwaway":
         assert "--delete net1,dev0" in lab.ran[first] and "--cores 2 --memory 1024" in lab.ran[first]
     assert (912 in lab.ct) == (method in staging.KEEPS)
@@ -153,7 +159,25 @@ def test_a_guest_that_reaches_its_original_is_stopped_before_anything_is_tried(l
     lab.reaches = "10.3.0.12\n"
     with pytest.raises(nixos.NixosError, match="reaches its original at 10.3.0.12"):
         lab.stage(method="standing")
-    assert lab.did("pct stop 912") and lab.pushed == []
+    assert lab.did("pct stop 912") and lab.pushed == [] and 912 not in lab.ct
+    # A kept one stays, but off the network and stopped, also over a restart of its server.
+    lab.ct[912], lab.ran = {"description": MARK, "net0": "name=eth0"}, []
+    with pytest.raises(nixos.NixosError, match="reaches its original"):
+        lab.stage(method="standing")
+    cut = lab.did("pct stop 912")
+    assert len(cut) == 1 and "--onboot 0" in cut[0] and "link_down=1" in cut[0] and 912 in lab.ct
+
+
+def test_an_original_without_a_known_address_is_refused(lab, monkeypatch):
+    p = plan()
+    p["source"]["addresses"] = []
+    with pytest.raises(nixos.NixosError, match="no address of bakery/till is known"):
+        staging.stage(p, NEW, lambda kind, **k: None)
+    assert 912 not in lab.ct and lab.pushed == []
+    lab.addresses = "10.3.0.77\nfe80::1\n"  # one from DHCP is asked for on the server
+    lab.ran = []
+    assert staging.stage(p, NEW, lambda kind, **k: None)["state"] == "passed"
+    assert "for a in 10.3.0.77; do" in lab.did("/dev/tcp")[0]
 
 
 def test_directories_of_the_server_are_not_copied(lab):
@@ -161,6 +185,34 @@ def test_directories_of_the_server_are_not_copied(lab):
     with pytest.raises(nixos.NixosError, match=r"mounts directories of its server \(mp1\)"):
         lab.stage()
     assert not lab.did("pct snapshot")
+
+
+def test_what_a_copy_would_share_or_lack_is_refused(lab):
+    lab.ct[112]["lxc.mount.entry"] = "/dev/dri dev/dri none bind"
+    lab.ct[112]["lxc.idmap"] = "u 0 100000 65536"
+    with pytest.raises(nixos.NixosError, match="raw settings a copy would share with it: lxc.mount.entry$"):
+        lab.stage()
+    del lab.ct[112]["lxc.mount.entry"]
+    lab.ct[112]["mp0"] = "tank:vm-112-disk-1,mp=/data,size=20G"
+    for method in ("copy", "replica"):
+        with pytest.raises(nixos.NixosError, match="mp0 of bakery/till is not in its backups"):
+            lab.stage(method=method)
+    assert not lab.did("vzdump")
+    assert lab.stage(method="clone")["state"] == "passed"  # a snapshot has every disk
+
+
+def test_a_container_still_being_made_by_a_dead_run_is_ours_by_its_note(lab):
+    lab.ct[912] = {"lock": "create"}
+    with pytest.raises(nixos.NixosError, match="left alone"):
+        lab.stage()
+    lab.note = MARK + "\n"
+    assert lab.stage()["state"] == "passed"
+
+
+def test_a_guest_that_cannot_be_destroyed_does_not_hide_the_outcome(lab):
+    lab.trials = [{"state": "rolled-back", "detail": "check page failed", "running": OLD}]
+    lab.fail = "pct destroy"
+    assert "check page failed" in lab.stage()["detail"]
 
 
 def test_soak(lab):
@@ -177,8 +229,9 @@ def test_soak(lab):
 
 def test_prepare_runs_with_the_network_off(lab):
     lab.stage(prepare="mask-users")
-    order = [i for i, x in enumerate(lab.ran) if "link_down=1" in x or x.endswith("mask-users") or f"--description '{MARK}'" in x]
-    assert len(order) == 3 and "link_down" not in lab.ran[order[2]]
+    net = [("down" if "link_down=1" in x else "up") if "--net0" in x else "prepare" for x in lab.ran
+           if "--net0" in x or x.endswith("mask-users")]
+    assert net[net.index("prepare"):] == ["prepare", "up"] and set(net[:net.index("prepare")]) == {"down"}
 
 
 def test_a_run_reports_every_guest(estate, monkeypatch):

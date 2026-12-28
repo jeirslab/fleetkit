@@ -247,6 +247,10 @@ def stage_cmd(ctx: click.Context, estate: str, hive: str | None, on: tuple[str, 
     try:
         with _signals(ev), render.Run(s, "stage") as rundir:
             result = staging.run(s, hive or estate, ev, list(on), rundir.dir)
+        bare = [n for n, r in result.items() if r["state"] == "unstaged"]
+        if bare or not result:  # exit 0 must mean that something was tried
+            raise click.ClickException(f"{', '.join(bare) or 'no guest'} declares {'no ' if bare else ''}staging "
+                                       "(fleet.estates.<estate>.staging.guests)")
     except Cancelled as e:
         raise _cancelled(e)
     except staging.StagingError as e:

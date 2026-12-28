@@ -119,10 +119,10 @@ in
     sites.south = site "south" "10.4" "hammer";
     guests.bakery = {
       menu = guest 111 [ ];
-      till = guest 112 [ (data "tank" { }) ];
-      ledger = guest 113 [ (data "fast" { backup = false; }) ];
+      till = guest 112 [ (data "tank" { backup = true; }) ];
+      ledger = guest 113 [ (data "fast" { }) ];
       oven = guest 114 [ ];
-      stock = guest 115 [ (data "fast" { }) ];
+      stock = guest 115 [ (data "fast" { backup = true; }) ];
       sign = guest 116 [ ];
     };
     estates.bakery = {
