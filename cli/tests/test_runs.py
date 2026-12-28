@@ -180,7 +180,18 @@ def test_red_or_missing_check_is_refused(env):
     env.forge.merge(sha, 7, checks={"flake checks": "failure"})
     out = env.p.trigger(REPO, sha, "test")
     assert "flake checks: failure" in out["refused"] and "ticket-key: missing" in out["refused"]
+    assert out["run"]["reason"] == out["refused"]
     assert env.deployer.calls == []
+
+
+def test_a_merge_refused_while_a_check_ran_rides_along_once_green(env):
+    first = merge(env, 1, "two\n")
+    env.forge.checked["head1"] = {**{c: "success" for c in CHECKS}, "ticket-key": "queued"}
+    assert "ticket-key: queued" in env.p.trigger(REPO, first, "test")["run"]["reason"]
+    env.forge.checked["head1"]["ticket-key"] = "success"
+    sha = merge(env, 2, "three\n", "INFRA-2")
+    env.p.trigger(REPO, sha, "test")
+    assert only(env.p, "reviewing")["tickets"] == ["INFRA-1", "INFRA-2"]
 
 
 def test_merge_into_another_branch_is_refused(env):

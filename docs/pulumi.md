@@ -1100,13 +1100,18 @@ runs one repository, `FLEETKIT_GITHUB_REPO`.
   than the last commit a run deployed. The payload is not trusted, GitHub is
   asked.
 - **The whole range.** A run covers `stable..sha`, and every first-parent
-  commit in it must pass the same guard: a direct push, or a refused merge,
+  commit in it must pass the same guard, asked again when the run starts: a
+  direct push, or a refused merge whose required checks are still not green,
   that a later green merge carries stops the run as `needs-operator` before
-  anything runs. Rebase merges are refused for the same reason (only their last
+  anything runs. A merge refused only because a check had not finished (the
+  relay is sent at merge time) rides along once it is green. A refused run
+  records why in `reason`. Rebase merges are refused for the same reason (only their last
   commit is the PR's merge commit).
 - **One run per repository.** Merges that arrive during a run queue; the next
   run takes the newest (an older arrival never replaces a newer one, and a
-  merge already queued or running, delivered twice, is ignored).
+  merge already queued or running, delivered twice, is ignored). So the relays
+  are batched: merges queued behind a newer one get no run of their own, and
+  the newest one's run deploys and reviews them all, their tickets included.
 - **Preview first, both ways.** Each estate (`FLEETKIT_DEPLOY_ON_PUSH`) is
   previewed; a delete, a replace, a guard refusal, or any change to a resource
   matching `FLEETKIT_PROTECT` (`<stack>/<key>` globs, required) stops the run as
