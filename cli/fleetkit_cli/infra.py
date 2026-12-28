@@ -741,9 +741,19 @@ def signed_deletes(s: Settings, wd: Path, stack: str, program: dict[str, Any], c
     renders them retain_on_delete (lib/github.nix), so the up only forgets
     them; the provider's own delete is an unsigned commit that a verified-runs
     guard refuses (INFRA-1476). A failure stops the run before the up: the
-    state still holds the files and the next run tries again."""
-    gone = {c["urn"] for c in changes if c.get("type") == REPO_FILE and c.get("op") == "delete"}
-    files = [r for r in resources if r.get("urn") in gone]
+    state still holds the files and the next run tries again. A replace drops
+    the old file too (the new one is created by the up). A state entry written
+    before retain_on_delete is left to the provider (its own, unsigned delete):
+    deleting it here would make the provider's delete fail on a missing file.
+    shortcut: an up that then fails leaves the files deleted while state holds
+    them; a later rollback to a commit declaring them does not recreate them
+    without a refresh. Upgrade: delete after the up with a retry ledger."""
+    gone = {c["urn"] for c in changes if c.get("type") == REPO_FILE and c.get("op") in ("delete", "replace")}
+    files = [r for r in resources if r.get("urn") in gone and r.get("retainOnDelete")]
+    for r in resources:
+        if r.get("urn") in gone and not r.get("retainOnDelete"):
+            ev.emit("infra", "diagnostic", stack=stack, severity="warning", urn=r["urn"],
+                    message="state predates retain_on_delete: the provider deletes it (an unsigned commit)")
     if not files:
         return []
     by_provider: dict[str, list[dict[str, Any]]] = {}

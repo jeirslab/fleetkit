@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import quote
 
 
 class GitHubError(Exception):
@@ -141,7 +142,7 @@ class GitHub:
         there = []
         for f in paths:
             try:
-                self._req("GET", f"/repos/{repo}/contents/{f}?ref={branch}")
+                self._req("GET", f"/repos/{repo}/contents/{quote(f)}?ref={quote(branch, safe='')}")
                 there.append(f)
             except GitHubError as e:
                 if ": 404 " not in str(e):

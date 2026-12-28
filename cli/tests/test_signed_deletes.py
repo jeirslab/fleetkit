@@ -55,12 +55,17 @@ def test_signed_deletes_from_plan_and_state(monkeypatch, tmp_path):
     program = {"resources": {"provider-github": {"properties": {"owner": "o", "token": "tok"}}}}
     changes = [{"urn": FILE, "type": infra.REPO_FILE, "op": "delete"},
                {"urn": "other", "type": infra.REPO_FILE, "op": "update"}]
-    state = [{"urn": FILE, "provider": f"{PROV}::uuid-1", "inputs": {"repository": "infra", "file": "llm.yml"}}]
+    state = [{"urn": FILE, "provider": f"{PROV}::uuid-1", "retainOnDelete": True,
+              "inputs": {"repository": "infra", "file": "llm.yml"}},
+             {"urn": FILE + "-old", "provider": f"{PROV}::uuid-1", "inputs": {"repository": "infra", "file": "x"}}]
+    changes.append({"urn": FILE + "-old", "type": infra.REPO_FILE, "op": "delete"})
     events = []
     done = infra.signed_deletes(None, tmp_path, "gh", program, changes, state, Emitter(events.append))
     assert done == ["o/infra:llm.yml"]
     assert made[0].token == "tok"
     assert [e["commit"] for e in events if e["kind"] == "signed-delete"] == ["c0ffee"]
+    # the entry from before retain_on_delete is left to the provider, with a warning
+    assert [e["urn"] for e in events if e["kind"] == "diagnostic"] == [FILE + "-old"]
 
 
 def test_signed_deletes_nothing_dropped_asks_nothing(monkeypatch, tmp_path):
