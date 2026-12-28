@@ -57,7 +57,8 @@ from .settings import _read_secret
 
 SCHEMA = {
     "type": "object",
-    "properties": {"verdict": {"enum": ["pass", "fail"]}, "evidence": {"type": "string", "minLength": 1}},
+    "properties": {"verdict": {"enum": ["pass", "fail"]}, "evidence": {"type": "string", "minLength": 1},
+                   "keep_open": {"type": "array", "items": {"type": "string"}}},
     "required": ["verdict", "evidence"],
 }
 RUN_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -98,7 +99,9 @@ def verdict_of(stdout: str) -> Optional[dict[str, str]]:
     v = out.get("structured_output")
     if (isinstance(v, dict) and v.get("verdict") in ("pass", "fail")
             and isinstance(v.get("evidence"), str) and v["evidence"].strip()):
-        return {"verdict": v["verdict"], "evidence": v["evidence"].strip()}
+        keep = v.get("keep_open")
+        return {"verdict": v["verdict"], "evidence": v["evidence"].strip(),
+                **({"keep_open": keep} if isinstance(keep, list) and all(isinstance(k, str) for k in keep) else {})}
     return None
 
 
@@ -221,9 +224,10 @@ class Reviewer:
             f"Review fleetkit run {rid} ({run.get('repo')} {str(run.get('base'))[:12]}..{run['sha'][:12]}) as "
             "the review-run instructions say. Its files are in this directory: run.json, changes.json "
             "(commits, tickets), diff.patch, jobs/*.json (the deploy jobs' events). A pass closes every ticket "
-            "of the range except those labelled needs-measurement. Judge what can be checked now; when a "
-            "ticket's effect shows only over time or after a step by hand, say in the evidence what to measure "
-            "and when, so its ticket is not taken as proven.")
+            "of the range except those labelled needs-measurement and those you list in keep_open. Judge what can "
+            "be checked now; put in keep_open each ticket whose change this run did not make live (a host the "
+            "server does not deploy, deployed by hand) or whose effect shows only over time, and say in the "
+            "evidence which hosts need a deploy by hand, or what to measure and when.")
         return d
 
     def ask(self, rid: str, d: Path) -> Optional[str]:

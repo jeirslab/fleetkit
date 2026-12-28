@@ -355,6 +355,7 @@ _CHECKS: dict[str, Check] = {
     "allow_delete": _allow,
     "allow_update": _allow,
     "allow_create": _allow,
+    "prove": lambda sc, r, n: None,  # stricter than a plain switch, never wider; the server's setting cannot be undone
 }
 CLASSIFIED = frozenset(_CHECKS) | {"rev"}
 

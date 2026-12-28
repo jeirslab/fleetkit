@@ -7,7 +7,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from . import backends, guard, infra, nixos, render
+from . import backends, guard, infra, nixos, prove, render
 from .events import Cancelled, Emitter
 from .settings import Settings
 
@@ -29,6 +29,10 @@ class DeployRequest(BaseModel):
     preview: bool = Field(default=False, description="pulumi preview and colmena build; nothing changes.")
     compare: bool = Field(default=False, description="With preview: also report, per --on node, the toplevel "
                                                      "built and the one live (read over SSH; nothing changes).")
+    prove: bool = Field(default=False, description="With the goal switch: activate each node on trial, check it, and "
+                                                   "keep the system only if it is healthy and reachable; else the "
+                                                   "node returns to its previous one. Always on where the server "
+                                                   "sets FLEETKIT_PROVE.")
     refresh: bool = Field(default=False, description="Refresh Pulumi state from the providers first.")
     targets: list[str] = Field(default_factory=list, description="Pulumi --target URNs.")
     # The guard (guard.py): a deploy whose plan replaces, deletes or updates a
@@ -65,11 +69,14 @@ def run(s: Settings, req: DeployRequest, ev: Emitter) -> dict[str, Any]:
                 _infra(s, req, ev, rundir, result)
             if req.nixos:
                 # After infra: the hive is evaluated now, against what was provisioned.
-                nixos.run(s, req.hive or req.estate, ev, req.goal, req.preview, req.on, rundir.dir)
+                if (req.prove or s.prove) and req.goal == "switch" and not req.preview:
+                    result["nodes"] = prove.run(s, req.hive or req.estate, ev, req.on, rundir.dir)
+                else:
+                    nixos.run(s, req.hive or req.estate, ev, req.goal, req.preview, req.on, rundir.dir)
                 result["nixos"] = "built" if req.preview else req.goal
                 if req.preview and req.compare:
                     result["nixos_changes"] = nixos.changes(s, req.hive or req.estate, ev, req.on, rundir.dir)
-        except (guard.GuardError, Cancelled, infra.EngineError) as e:
+        except (guard.GuardError, Cancelled, infra.EngineError, prove.ProveError) as e:
             # A refused, cancelled or failed deploy still says what it planned
             # and, if an up had started, exactly how far it got (`stopped`).
             e.result = {**result, **(getattr(e, "result", None) or {})}  # type: ignore[union-attr]

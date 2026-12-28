@@ -36,10 +36,18 @@ def hive_file(s: Settings, hive: str, where: Path | None = None) -> str:
 
 def run(s: Settings, hive: str, ev: Emitter, goal: str, preview: bool,
         on: list[str] | None = None, where: Path | None = None) -> None:
-    ev.check()
     if goal not in GOALS:
         raise NixosError(f"goal {goal!r} is not one of {', '.join(GOALS)}")
-    verb = ["build"] if preview else ["apply", goal]
+    _colmena(s, hive, ev, ["build"] if preview else ["apply", goal], on, where)
+
+
+def apply(s: Settings, hive: str, ev: Emitter, goal: str, on: list[str], where: Path | None = None) -> None:
+    """`colmena apply` with one of Colmena's own goals that activate nothing (push, keys)."""
+    _colmena(s, hive, ev, ["apply", goal], on, where)
+
+
+def _colmena(s: Settings, hive: str, ev: Emitter, verb: list[str], on: list[str] | None, where: Path | None) -> None:
+    ev.check()
     cmd = [s.colmena, *verb, "-f", hive_file(s, hive, where), "--impure"]
     if on:
         cmd += ["--on", ",".join(on)]

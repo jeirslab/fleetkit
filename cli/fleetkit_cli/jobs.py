@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
+from . import prove
 from .events import Cancelled, Emitter
 from .pipeline import DeployRequest
 
@@ -56,6 +57,7 @@ class Job:
         return {
             "id": self.id, "state": self.state, "by": self.by, "request": self.request.model_dump(),
             "created": self.created, "started": self.started, "finished": self.finished,
+            "status": prove.status(self.state, self.result, self.request.preview),
             "result": self.result, "error": self.error, "events": len(self.events),
         }
 

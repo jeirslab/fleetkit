@@ -28,7 +28,8 @@ failed run returns the estates to. One repository (FLEETKIT_GITHUB_REPO).
             ones whose toplevel does not change: those are never touched.
   verdict   POST /v1/runs/{id}/verdict. pass: fast-forward stable to the run's
             commit, comment the evidence on each ticket, set it done (not one
-            labelled needs-measurement: it stays as it is). fail:
+            labelled needs-measurement, nor one the verdict's keep_open names:
+            it stays as it is). fail:
             preview and redeploy the stable commit (the same gate as a run),
             open a pull request reverting the range on the deploy branch, reopen
             each ticket with the findings, dispatch work.requested; the queue
@@ -503,14 +504,16 @@ class Pipeline:
                 self.alert(f"fleetkit run {r['id']}: ticket {t}: {e}")
 
     # ── verdict, review, timeout, resolve ────────────────────────────────
-    def verdict(self, rid: str, verdict: str, evidence: str, by: str) -> dict[str, Any]:
+    def verdict(self, rid: str, verdict: str, evidence: str, by: str,
+                keep_open: Optional[list[str]] = None) -> dict[str, Any]:
         with self.lock:
             r = self.runs[rid]
             if r["state"] != "reviewing":
                 raise ValueError(f"run {rid} is {r['state']}, not reviewing")
             # Taken under the lock, so a second verdict (or the timeout) loses.
             self._update(r, f"verdict {verdict} by {by}",
-                         verdict={"verdict": verdict, "evidence": evidence, "by": by, "at": self.clock()},
+                         verdict={"verdict": verdict, "evidence": evidence, "by": by, "at": self.clock(),
+                                  "keep_open": list(keep_open or [])},
                          state="passing" if verdict == "pass" else "rolling-back")
         if verdict == "pass":
             self._guarded(r, self._pass)
@@ -526,13 +529,18 @@ class Pipeline:
             return
         note = f"Verified live by {r['verdict']['by']} ({self.url(r)}); {self.stable} is now {r['sha'][:12]}.\n\n" \
                f"{r['verdict']['evidence']}"
-        self._each_ticket(r, lambda t, k: self._close(t, k, note))
+        keep = set(r["verdict"].get("keep_open") or [])
+        self._each_ticket(r, lambda t, k: self._close(t, k, note, k in keep))
         self._set(r, "passed", f"{self.stable} fast-forwarded to {r['sha'][:12]}")
         self.resume()
 
-    def _close(self, t: Tracker, k: str, note: str) -> None:
-        """A ticket labelled needs-measurement keeps its state: its effect is
-        measured over time, after the run (INFRA-1509)."""
+    def _close(self, t: Tracker, k: str, note: str, keep: bool = False) -> None:
+        """A ticket the reviewer kept open (its change is not live yet, e.g. a
+        host deployed by hand; INFRA-1516) or labelled needs-measurement (its
+        effect is measured over time, INFRA-1509) keeps its state."""
+        if keep:
+            t.comment(k, note + "\n\nLeft open: the reviewer found its change not live or not measurable yet.")
+            return
         if "needs-measurement" in ((t.get(k) or {}).get("labels") or []):
             t.comment(k, note + "\n\nLeft open: labelled needs-measurement.")
             return
@@ -651,8 +659,9 @@ class Pipeline:
                 return  # merged: its push moves the queue; closed: the late alert, then a person
             head = (pr.get("head") or {}).get("sha", "")
             made = (self.pending.get(str(n)) or [None])[-1]
-            if not self.required or head != made:
-                return  # only the revert the server pushed, and only behind checks; else a person merges it
+            base = (pr.get("base") or {}).get("ref")
+            if not self.required or head != made or base != self.branch:
+                return  # only the revert the server pushed, into its branch, behind checks; else a person merges it
             checks = self.forge.checks(r["repo"], head)
             failed = [f"{c}: {checks[c]}" for c in self.required
                       if checks.get(c) in ("failure", "cancelled", "timed_out", "action_required", "error",

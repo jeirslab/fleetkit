@@ -33,6 +33,7 @@ from . import rehome as rehoming
 from . import unlock as unlocking
 from . import guard, pipeline, render
 from .events import Cancelled, Emitter
+from .prove import ProveError
 from .settings import Settings, SettingsError
 
 
@@ -157,11 +158,11 @@ def _deploy_options(f):
     return f
 
 
-def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict) -> None:
+def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict, prove: bool = False) -> None:
     s = _settings(ctx)
     req = pipeline.DeployRequest(
         estate=estate, stacks=list(kw["stacks"]) or None, infra=not kw["no_infra"],
-        nixos=not kw["no_nixos"], hive=kw["hive"], on=list(kw["on"]), goal=goal,
+        nixos=not kw["no_nixos"], hive=kw["hive"], on=list(kw["on"]), goal=goal, prove=prove,
         preview=preview, refresh=kw["refresh"], targets=list(kw["targets"]),
         allow_replace=list(kw["allow_replace"]), allow_delete=list(kw["allow_delete"]),
         allow_update=list(kw["allow_update"]), allow_create=list(kw["allow_create"]))
@@ -179,6 +180,10 @@ def _run(ctx: click.Context, estate: str, preview: bool, goal: str, kw: dict) ->
     except guard.GuardError as e:
         if kw["as_json"] and e.result is not None:
             click.echo(json.dumps({"refused": True, **ev.redact(e.result)}))
+        raise click.ClickException(ev.redact(str(e)))
+    except ProveError as e:
+        if kw["as_json"]:
+            click.echo(json.dumps({"unproven": True, **ev.redact(e.result)}))
         raise click.ClickException(ev.redact(str(e)))
     except Exception as e:  # noqa: BLE001 - shown as the command's error
         if ev.cancelled:
@@ -204,9 +209,11 @@ def preview(ctx: click.Context, estate: str, **kw) -> None:
 @cli.command()
 @click.argument("estate")
 @click.option("--goal", type=click.Choice(["switch", "test", "boot", "dry-activate"]), default="switch")
+@click.option("--prove", is_flag=True, help="With the goal switch: each node activates on trial, checks itself and keeps "
+                                            "the system only if healthy and reachable; else it goes back by itself.")
 @_deploy_options
 @click.pass_context
-def deploy(ctx: click.Context, estate: str, goal: str, **kw) -> None:
+def deploy(ctx: click.Context, estate: str, goal: str, prove: bool, **kw) -> None:
     """pulumi up of each stack, then colmena apply GOAL.
 
     Every stack is previewed first. A plan that replaces, deletes or updates a
@@ -219,7 +226,7 @@ def deploy(ctx: click.Context, estate: str, goal: str, **kw) -> None:
     to the plan of its preview (the engine refuses anything else), and every
     guest that is not named is protected for the run. Ctrl-C stops the engine
     after the step in flight; again, at once."""
-    _run(ctx, estate, False, goal, kw)
+    _run(ctx, estate, False, goal, kw, prove)
 
 
 @cli.command("adopt")

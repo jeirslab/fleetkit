@@ -40,7 +40,7 @@ in
 {
   # A machine (bare metal) gets no platform profile: its own module brings
   # the hardware configuration.
-  imports = lib.optional (!isMachine) (
+  imports = [ ./deploy.nix ] ++ lib.optional (!isMachine) (
     modulesPath + (if isLxc then "/virtualisation/proxmox-lxc.nix" else "/profiles/qemu-guest.nix")
   );
 
