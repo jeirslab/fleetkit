@@ -129,6 +129,7 @@ let
         "aarch64"
       ]) "cpu.architecture (both kinds).";
       type = nullable types.str "vm only: cpu.type (e.g. host).";
+      flags = nullable (types.listOf (types.strMatching "[+-][a-z0-9.-]+")) "vm only: cpu.flags on top of cpu.type, +FLAG or -FLAG (e.g. +nested-virt). Proxmox accepts a short list for a VM; a custom CPU model takes any.";
     };
     memory = {
       dedicatedMiB = nullable types.ints.positive "memory.dedicated (both kinds), MiB.";
@@ -278,6 +279,7 @@ let
   vmOnlyKnobs = [
     [ "memory" "floatingMiB" ]
     [ "cpu" "type" ]
+    [ "cpu" "flags" ]
     [ "vm" ]
     [ "source" "cdrom" ]
     [ "source" "image" ]
@@ -965,6 +967,7 @@ let
         on_boot = if template || (k.startOnBoot or null) == false then false else null;
         cpu = cpuCommon // {
           type = k.cpu.type or null;
+          flags = k.cpu.flags or null;
         };
         memory = {
           dedicated = k.memory.dedicatedMiB or null;

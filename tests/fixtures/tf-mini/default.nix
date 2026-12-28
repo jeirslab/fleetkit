@@ -285,6 +285,10 @@ _: {
           kind = "vm";
           on = "s1/n1";
           source.clone.guest = "tmpl/base";
+          cpu = {
+            type = "Skylake-Client-noTSX-IBRS";
+            flags = [ "+nested-virt" ];
+          };
           networkInterfaces = [
             {
               network = "lan";

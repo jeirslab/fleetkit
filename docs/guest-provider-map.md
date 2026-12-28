@@ -81,6 +81,7 @@ both: cpu.units => cpu.units
 both: cpu.limit => cpu.limit
 both: cpu.architecture => cpu.architecture
 vm: cpu.type => cpu.type
+vm: cpu.flags => cpu.flags
 both: memory.dedicatedMiB => memory.dedicated
 lxc: memory.swapMiB => memory.swap
 vm: memory.floatingMiB => memory.floating
